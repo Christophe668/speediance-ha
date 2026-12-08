@@ -7,14 +7,18 @@ from dataclasses import dataclass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD, Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.typing import ConfigType
 
 from .api import SpeedianceAuthError, SpeedianceClient, SpeedianceError
-from .const import CONF_APP_TYPE, CONF_REGION, DEFAULT_APP_TYPE, REGION_AUTO
+from .const import CONF_APP_TYPE, CONF_REGION, DEFAULT_APP_TYPE, DOMAIN, REGION_AUTO
 from .coordinator import HealthCoordinator, WorkoutsCoordinator, delete_conflict_issue
+from .services import async_register_services
 
 PLATFORMS: list[Platform] = [Platform.SENSOR]
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 @dataclass
@@ -28,6 +32,12 @@ class SpeedianceRuntimeData:
 
 
 type SpeedianceConfigEntry = ConfigEntry[SpeedianceRuntimeData]
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the integration's services once."""
+    async_register_services(hass)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: SpeedianceConfigEntry) -> bool:

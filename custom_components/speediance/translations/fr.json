@@ -108,5 +108,39 @@
         "name": "Groupe musculaire le plus fatigué"
       }
     }
+  },
+  "services": {
+    "get_workouts": {
+      "name": "Récupérer les séances",
+      "description": "Renvoie les séances récentes, avec le détail des exercices si demandé.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Compte",
+          "description": "Compte Speediance ; facultatif si un seul est configuré."
+        },
+        "days": {
+          "name": "Jours",
+          "description": "Nombre de jours à remonter (1 à 90)."
+        },
+        "details": {
+          "name": "Inclure le détail",
+          "description": "Récupère aussi le détail des exercices de chaque séance (une requête par séance)."
+        }
+      }
+    },
+    "get_workout": {
+      "name": "Récupérer une séance",
+      "description": "Renvoie le détail d'une séance.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Compte",
+          "description": "Compte Speediance ; facultatif si un seul est configuré."
+        },
+        "training_id": {
+          "name": "Identifiant de la séance",
+          "description": "Identifiant de la séance (voir get_workouts)."
+        }
+      }
+    }
   }
 }

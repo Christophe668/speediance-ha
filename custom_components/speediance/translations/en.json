@@ -108,5 +108,39 @@
         "name": "Most fatigued muscle group"
       }
     }
+  },
+  "services": {
+    "get_workouts": {
+      "name": "Get workouts",
+      "description": "Returns recent workouts, optionally with per-exercise details.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Speediance account; optional when only one is configured."
+        },
+        "days": {
+          "name": "Days",
+          "description": "How many days back to fetch (1 to 90)."
+        },
+        "details": {
+          "name": "Include details",
+          "description": "Also fetch each workout's exercise details (one request per workout)."
+        }
+      }
+    },
+    "get_workout": {
+      "name": "Get workout",
+      "description": "Returns the details of one workout.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Speediance account; optional when only one is configured."
+        },
+        "training_id": {
+          "name": "Training ID",
+          "description": "Identifier of the workout (see get_workouts)."
+        }
+      }
+    }
   }
 }

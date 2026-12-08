@@ -1,0 +1,33 @@
+get_workouts:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: speediance
+    days:
+      required: false
+      default: 14
+      selector:
+        number:
+          min: 1
+          max: 90
+          mode: box
+    details:
+      required: false
+      default: false
+      selector:
+        boolean:
+get_workout:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: speediance
+    training_id:
+      required: true
+      selector:
+        number:
+          min: 0
+          mode: box
