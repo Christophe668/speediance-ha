@@ -6,7 +6,7 @@ import asyncio
 import logging
 import os
 import time
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 import aiohttp
@@ -22,6 +22,7 @@ from .const import (
     REGION_EU,
     REGION_GLOBAL,
 )
+from .models import Workout, parse_workouts
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -228,3 +229,71 @@ class SpeedianceClient:
                     "Session taken over by another device"
                 )
             raise SpeedianceApiError(code if isinstance(code, int) else -1, message)
+
+    # ---- read methods -------------------------------------------------
+
+    async def fetch_workouts(self, start: date, end: date) -> list[Workout]:
+        data = await self.request(
+            "GET",
+            "/mobile/v2/report/userTrainingDataRecord",
+            params={"startDate": start.isoformat(), "endDate": end.isoformat()},
+        )
+        return parse_workouts(data)
+
+    async def fetch_workout_detail(self, training_id: int, raw_type: int) -> dict:
+        """Fetch info + detail, probing namespaces in the likeliest order."""
+        namespaces = {
+            "program": ("cttTrainingInfo", "cttTrainingInfoDetail"),
+            "course": ("courseTrainingInfo", "courseTrainingInfoDetail"),
+            "free": ("freeTraining", "freeTrainingDetail"),
+        }
+        if raw_type == 5:
+            order = ["program", "course", "free"]
+        elif raw_type in (2, 6):
+            order = ["course", "free", "program"]
+        else:
+            order = ["free", "course", "program"]
+        for kind in order:
+            info_ns, detail_ns = namespaces[kind]
+            try:
+                info = await self.request(
+                    "GET", f"/app/trainingInfo/{info_ns}/{training_id}"
+                )
+            except SpeedianceApiError:
+                continue
+            if not info:
+                continue
+            try:
+                detail = await self.request(
+                    "GET", f"/app/trainingInfo/{detail_ns}/{training_id}"
+                )
+            except SpeedianceApiError:
+                detail = None
+            return {"kind": kind, "info": info, "detail": detail or {}}
+        raise SpeedianceApiError(-1, f"No detail found for training {training_id}")
+
+    async def fetch_training_load(self, start: date, end: date) -> list[dict]:
+        data = await self.request(
+            "GET",
+            "/mobile/userHealth/trainingLoad/dateRange",
+            params={"startDate": start.isoformat(), "endDate": end.isoformat()},
+        )
+        return data if isinstance(data, list) else []
+
+    async def fetch_physical_condition(self, day: date) -> dict | None:
+        data = await self.request(
+            "GET",
+            "/mobile/userHealth/physicalCondition/detailByDate",
+            params={"dateStr": day.isoformat()},
+        )
+        return data if isinstance(data, dict) and data else None
+
+    async def fetch_muscle_fatigue(self) -> list[dict]:
+        data = await self.request(
+            "GET", "/app/userDataStat/trainingPartFatigueInfo"
+        )
+        return data if isinstance(data, list) else []
+
+    async def fetch_strength_score(self) -> dict | None:
+        data = await self.request("GET", "/app/strengthScore/summary")
+        return data if isinstance(data, dict) and data else None

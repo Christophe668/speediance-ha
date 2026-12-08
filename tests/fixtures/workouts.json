@@ -1,0 +1,8 @@
+[
+  {"trainingId": 11, "title": "Push Day", "type": 2, "startTimestamp": 1733680000000,
+   "trainingTime": 1800, "calorie": 250, "totalCapacity": 4200.5},
+  {"id": "12", "title": "Legs", "type": 5, "startTimestamp": 1733780000,
+   "trainingTime": "2400", "calorie": "310", "totalCapacity": "5000"},
+  "garbage",
+  {"trainingId": 13, "title": "Free", "type": 1, "endTimestamp": 1733580000000}
+]
