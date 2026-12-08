@@ -42,3 +42,7 @@ DEFAULT_APP_TYPE = "NANO"
 DEFAULT_UNIT = UNIT_KG
 DEFAULT_SCAN_MINUTES = 15
 MIN_SCAN_MINUTES = 5
+
+# trainingPartId2 -> muscle group name. Mapping not yet known; unknown ids are
+# reported as their id.
+MUSCLE_GROUPS: dict[int, str] = {}

@@ -14,7 +14,7 @@ from .api import SpeedianceAuthError, SpeedianceClient, SpeedianceError
 from .const import CONF_APP_TYPE, CONF_REGION, DEFAULT_APP_TYPE, REGION_AUTO
 from .coordinator import HealthCoordinator, WorkoutsCoordinator, delete_conflict_issue
 
-PLATFORMS: list[Platform] = []
+PLATFORMS: list[Platform] = [Platform.SENSOR]
 
 
 @dataclass
@@ -66,6 +66,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: SpeedianceConfigEntry) -
                 raise
             break
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    # Keep polling (and firing speediance_workout_completed) even when every
+    # entity is disabled: a listener keeps the coordinator's refresh scheduled.
+    entry.async_on_unload(runtime.workouts.async_add_listener(lambda: None))
     return True
 
 

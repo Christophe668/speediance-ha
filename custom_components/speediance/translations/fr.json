@@ -71,5 +71,42 @@
       "title": "Emplacement de session Speediance utilisé par un autre client",
       "description": "Le cloud Speediance a refusé trois fois de suite la session de l'intégration, car une autre application ou un autre client est connecté sur le même emplacement d'appareil (NANO ou BIKE). Les mises à jour sont suspendues. Ouvrez les options de l'intégration Speediance, choisissez l'autre emplacement d'appareil et enregistrez (l'intégration se recharge automatiquement), ou rechargez l'intégration une fois l'autre client déconnecté."
     }
+  },
+  "entity": {
+    "sensor": {
+      "last_workout": {
+        "name": "Dernière séance"
+      },
+      "last_workout_time": {
+        "name": "Heure de la dernière séance"
+      },
+      "days_since_last_workout": {
+        "name": "Jours depuis la dernière séance"
+      },
+      "workouts_this_week": {
+        "name": "Séances cette semaine"
+      },
+      "volume_7d": {
+        "name": "Volume 7 jours"
+      },
+      "training_time_7d": {
+        "name": "Durée d'entraînement 7 jours"
+      },
+      "calories_7d": {
+        "name": "Calories 7 jours"
+      },
+      "training_load_today": {
+        "name": "Charge d'entraînement du jour"
+      },
+      "physical_condition": {
+        "name": "Condition physique"
+      },
+      "strength_score": {
+        "name": "Score de force"
+      },
+      "most_fatigued_muscle": {
+        "name": "Groupe musculaire le plus fatigué"
+      }
+    }
   }
 }

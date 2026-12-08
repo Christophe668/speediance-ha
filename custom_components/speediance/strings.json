@@ -71,5 +71,42 @@
       "title": "Speediance session slot in use by another client",
       "description": "The Speediance cloud rejected the integration's session three times in a row because another app or client is signed in on the same device slot (NANO or BIKE). Polling is paused. Open the Speediance integration options, choose the other device slot, and save (the integration reloads automatically), or reload the integration once the other client has signed out."
     }
+  },
+  "entity": {
+    "sensor": {
+      "last_workout": {
+        "name": "Last workout"
+      },
+      "last_workout_time": {
+        "name": "Last workout time"
+      },
+      "days_since_last_workout": {
+        "name": "Days since last workout"
+      },
+      "workouts_this_week": {
+        "name": "Workouts this week"
+      },
+      "volume_7d": {
+        "name": "Volume 7 days"
+      },
+      "training_time_7d": {
+        "name": "Training time 7 days"
+      },
+      "calories_7d": {
+        "name": "Calories 7 days"
+      },
+      "training_load_today": {
+        "name": "Training load today"
+      },
+      "physical_condition": {
+        "name": "Physical condition"
+      },
+      "strength_score": {
+        "name": "Strength score"
+      },
+      "most_fatigued_muscle": {
+        "name": "Most fatigued muscle group"
+      }
+    }
   }
 }

@@ -1,0 +1,119 @@
+"""Sensor and device tests."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+from homeassistant.const import STATE_UNAVAILABLE
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
+
+from custom_components.speediance.const import DOMAIN
+from custom_components.speediance.models import Workout
+
+from .test_coordinator import history, setup
+
+CONDITION = {
+    "physicalConditionResp": {
+        "physicalConditionScore": 72,
+        "fitness": 10.5,
+        "fatigue": 3.2,
+        "trainingStatus": 1.5,
+    }
+}
+STRENGTH = {
+    "totalScore": 55,
+    "weakSide": "legs",
+    "upperLowerImbalance": True,
+    "chest": {"score": 60, "oneRepMax": 80.0, "actionName": "Press"},
+    "legs": {"score": 40, "oneRepMax": 100.0, "actionName": "Squat"},
+}
+FATIGUE = [
+    {"trainingPartId2": 1, "fatigue": 20, "muscleLoadStatus": 0},
+    {"trainingPartId2": 5, "fatigue": 80, "muscleLoadStatus": 2},
+]
+LOAD = {
+    "dateStr": dt_util.now().date().isoformat(),
+    "trainingLoadValue": 42,
+    "recommendMin": 30,
+    "recommendMax": 60,
+}
+
+
+def state_of(hass, entry, key):
+    reg = er.async_get(hass)
+    entity_id = reg.async_get_entity_id("sensor", DOMAIN, f"123_{key}")
+    assert entity_id, key
+    return hass.states.get(entity_id)
+
+
+def fill_health(client):
+    client.fetch_training_load.return_value = [LOAD]
+    client.fetch_physical_condition.return_value = CONDITION
+    client.fetch_strength_score.return_value = STRENGTH
+    client.fetch_muscle_fatigue.return_value = FATIGUE
+
+
+async def test_sensors_created_with_device(hass, mock_client, entry):
+    mock_client.fetch_workouts.return_value = history(1, 2, 3)
+    fill_health(mock_client)
+    await setup(hass, entry)
+
+    device = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, "123"), entry.entry_id)
+    assert device.name == "Gym Monster 3"
+    assert device.manufacturer == "Speediance"
+    assert state_of(hass, entry, "last_workout").state == "W3"
+    assert state_of(hass, entry, "workouts_this_week") is not None
+    assert state_of(hass, entry, "calories_7d").state == "750"
+    assert state_of(hass, entry, "training_load_today").state == "42"
+    assert state_of(hass, entry, "training_load_today").attributes["recommend_max"] == 60
+    assert state_of(hass, entry, "physical_condition").state == "72"
+    assert state_of(hass, entry, "strength_score").state == "55"
+    assert state_of(hass, entry, "strength_score").attributes["chest_score"] == 60
+    fat = state_of(hass, entry, "most_fatigued_muscle")
+    assert fat.state == "5"
+    assert fat.attributes["1"] == 20
+
+
+async def test_volume_unit_is_configured_unit_not_converted(hass, mock_client, entry):
+    hass.config_entries.async_update_entry(
+        entry, data={**entry.data, "unit": "lb"}
+    )
+    now = dt_util.utcnow()
+    mock_client.fetch_workouts.return_value = [
+        Workout(1, "W", "free", now - timedelta(hours=1), 600, 100, 1000.0, 1)
+    ]
+    await setup(hass, entry)
+    st = state_of(hass, entry, "volume_7d")
+    assert st.state == "1000"
+    assert st.attributes["unit_of_measurement"] == "lb"
+
+
+async def test_health_sensor_unavailable_when_field_none(hass, mock_client, entry):
+    mock_client.fetch_physical_condition.return_value = None
+    mock_client.fetch_strength_score.return_value = STRENGTH
+    await setup(hass, entry)
+    assert state_of(hass, entry, "physical_condition").state == STATE_UNAVAILABLE
+    assert state_of(hass, entry, "strength_score").state == "55"
+
+
+async def test_no_workout_list_in_attributes(hass, mock_client, entry):
+    mock_client.fetch_workouts.return_value = history(*range(1, 31))
+    fill_health(mock_client)
+    await setup(hass, entry)
+    for key in ("last_workout", "training_load_today", "strength_score"):
+        for value in state_of(hass, entry, key).attributes.values():
+            assert not (isinstance(value, list | tuple) and len(value) > 20)
+
+
+async def test_workouts_keep_polling_with_all_entities_disabled(
+    hass, mock_client, entry
+):
+    reg = er.async_get(hass)
+    await setup(hass, entry)
+    for ent in er.async_entries_for_config_entry(reg, entry.entry_id):
+        reg.async_update_entity(ent.entity_id, disabled_by=er.RegistryEntryDisabler.USER)
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.runtime_data.workouts._listeners
