@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 import pytest
@@ -139,3 +140,31 @@ async def test_token_not_in_logs(mock_api, client, caplog):
     await client.request("GET", PATH)
     assert TOKEN not in caplog.text
     assert PASSWORD not in caplog.text
+
+
+async def test_non_json_body_raises_speediance_error(mock_api, client):
+    add_login(mock_api)
+    mock_api.get(url_re(GLOBAL, PATH), body="<html>oops</html>", status=200)
+    with pytest.raises(SpeedianceError):
+        await client.request("GET", PATH)
+
+
+@pytest.mark.parametrize("data", [None, [], "x"])
+async def test_login_non_dict_data_raises_auth_error(mock_api, client, data):
+    mock_api.post(
+        f"{GLOBAL}/app/v2/login/verifyIdentity",
+        payload=ok({"isExist": True, "hasPwd": True}),
+    )
+    mock_api.post(f"{GLOBAL}/app/v2/login/byPass", payload=ok(data))
+    with pytest.raises(SpeedianceAuthError):
+        await client.login()
+
+
+async def test_concurrent_expiry_relogs_once(mock_api, client):
+    add_login(mock_api, repeat=5)
+    for _ in range(3):
+        mock_api.get(url_re(GLOBAL, PATH), payload={"code": 91})
+    mock_api.get(url_re(GLOBAL, PATH), payload=ok([1]), repeat=True)
+    results = await asyncio.gather(*(client.request("GET", PATH) for _ in range(3)))
+    assert results == [[1], [1], [1]]
+    assert len(login_posts(mock_api)[0][1]) == 2  # initial + ONE re-login

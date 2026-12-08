@@ -87,6 +87,7 @@ class SpeedianceClient:
         self._timezone = timezone or _local_timezone_name()
         self.user_id: str | None = None
         self._token: str | None = None
+        self._login_gen = 0
         self._login_lock = asyncio.Lock()
 
     @property
@@ -133,7 +134,7 @@ class SpeedianceClient:
             ) as resp:
                 resp.raise_for_status()
                 payload = await resp.json(content_type=None)
-        except (aiohttp.ClientError, TimeoutError) as err:
+        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
             raise SpeedianceError(f"Request to {path} failed: {err}") from err
         if not isinstance(payload, dict):
             raise SpeedianceError(f"Unexpected response from {path}")
@@ -147,13 +148,23 @@ class SpeedianceClient:
             json_body={"type": _LOGIN_TYPE_EMAIL, "userIdentity": self._email},
             authenticated=False,
         )
-        data = payload.get("data") or {}
-        return payload.get("code") == CODE_OK and bool(data.get("isExist"))
+        data = payload.get("data")
+        return (
+            payload.get("code") == CODE_OK
+            and isinstance(data, dict)
+            and bool(data.get("isExist"))
+        )
 
     async def login(self) -> None:
         """Authenticate and store token, user id and resolved region."""
         async with self._login_lock:
             await self._login()
+
+    async def _ensure_login(self, seen_gen: int) -> None:
+        """Log in unless another task already did since ``seen_gen``."""
+        async with self._login_lock:
+            if self._token is None or self._login_gen == seen_gen:
+                await self._login()
 
     async def _login(self) -> None:
         candidates = (
@@ -178,13 +189,18 @@ class SpeedianceClient:
             },
             authenticated=False,
         )
-        data = payload.get("data") or {}
-        if payload.get("code") != CODE_OK or not data.get("token"):
+        data = payload.get("data")
+        if (
+            payload.get("code") != CODE_OK
+            or not isinstance(data, dict)
+            or not data.get("token")
+        ):
             raise SpeedianceAuthError(
                 f"Login rejected (code {payload.get('code')}): {payload.get('message')}"
             )
         self.region = resolved
         self._token = data["token"]
+        self._login_gen += 1
         self.user_id = str(data["appUserId"])
         _LOGGER.debug("Logged in on region %s", resolved)
 
@@ -193,10 +209,11 @@ class SpeedianceClient:
     ) -> Any:
         """Call an authenticated endpoint and return the envelope's data."""
         if self._token is None:
-            await self.login()
+            await self._ensure_login(self._login_gen)
 
         relogged = False
         while True:
+            seen_gen = self._login_gen
             payload = await self._send(method, self._base_url, path, params=params)
             code = payload.get("code")
             if code == CODE_OK:
@@ -204,7 +221,7 @@ class SpeedianceClient:
             message = str(payload.get("message", ""))
             if code in (CODE_SESSION_TAKEN, CODE_EXPIRED) and not relogged:
                 relogged = True
-                await self.login()
+                await self._ensure_login(seen_gen)
                 continue
             if code == CODE_SESSION_TAKEN:
                 raise SpeedianceSessionTakenError(
