@@ -1,7 +1,7 @@
 # Intégration Home Assistant « Speediance » — Design
 
 Date : 2026-12-08
-Statut : brouillon, en attente d'approbation
+Statut : approuvé par Christophe (2026-12-08)
 
 ## Intention
 
@@ -191,8 +191,8 @@ calories.
 
 ## Décisions prises par Claude (à vérifier)
 
-- Emplacement de session `NANO` par défaut (option `BIKE`) — à confirmer :
-  Christophe ne possède ni Nano ni Bike sur ce compte.
+- Emplacement de session `NANO` par défaut (option `BIKE`) — confirmé :
+  aucun Nano ni Bike sur le compte de Christophe.
 - Gestion de `code` 90 : une reconnexion, puis pause, puis repair issue.
 - Événement : rien au premier setup, un par séance nouvelle.
 - Intervalles 15 min / 1 h.
