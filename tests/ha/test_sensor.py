@@ -131,3 +131,12 @@ async def test_health_field_present_but_empty_is_unknown(hass, mock_client, entr
     await setup(hass, entry)
     assert state_of(hass, entry, "most_fatigued_muscle").state == "unknown"
     assert state_of(hass, entry, "strength_score").state == "unknown"
+
+
+async def test_last_workout_start_attribute_is_local_iso(hass, mock_client, entry):
+    mock_client.fetch_workouts.return_value = history(1)
+    await setup(hass, entry)
+    w = entry.runtime_data.workouts.data.latest
+    assert state_of(hass, entry, "last_workout").attributes["start"] == (
+        dt_util.as_local(w.start).isoformat()
+    )

@@ -108,3 +108,16 @@ def test_new_workouts_nothing_new():
     base = local(2026, 12, 8, 8, 0)
     workouts = [wk(9, base), wk(8, base - timedelta(days=1))]
     assert new_workouts(workouts, 9, workouts[0].start) == []
+
+
+def test_new_workouts_marker_minus_one_uses_start_fallback():
+    base = local(2026, 12, 8, 8, 0)
+    workouts = [wk(9, base), wk(8, base - timedelta(days=1))]
+    result = new_workouts(workouts, -1, base - timedelta(days=30))
+    assert [w.training_id for w in result] == [8, 9]
+
+
+def test_new_workouts_legacy_marker_zero_uses_start_fallback():
+    base = local(2026, 12, 8, 8, 0)
+    workouts = [wk(9, base)]
+    assert [w.training_id for w in new_workouts(workouts, 0, base - timedelta(days=30))] == [9]

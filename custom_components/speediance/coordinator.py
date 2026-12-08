@@ -46,6 +46,7 @@ TRAINING_LOAD_DAYS = 7
 HEALTH_INTERVAL = timedelta(minutes=60)
 HEALTH_METRICS = 4
 STORE_VERSION = 1
+EMPTY_WINDOW_MARKER = -1  # last_id stored when the first window was empty
 
 
 @dataclass(frozen=True)
@@ -189,9 +190,9 @@ class WorkoutsCoordinator(SpeedianceCoordinator[WorkoutsData]):
                 await self._remember(workouts[0])
             else:
                 # Empty window: any workout appearing later is new, so mark
-                # the window start as last seen (id 0 matches no workout).
+                # the window start as last seen (id -1 matches no workout).
                 await self._save(
-                    0,
+                    EMPTY_WINDOW_MARKER,
                     datetime.combine(
                         window_start, time.min, tzinfo=dt_util.get_default_time_zone()
                     ),

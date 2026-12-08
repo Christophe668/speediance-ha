@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+import logging
+import math
 from datetime import datetime, timezone
 from typing import Any
 
+_LOGGER = logging.getLogger(__name__)
 _MS_THRESHOLD = 1e12
 
 
@@ -30,9 +33,10 @@ def _num(value: Any) -> float | None:
     if isinstance(value, bool) or value is None:
         return None
     try:
-        return float(value)
+        num = float(value)
     except (TypeError, ValueError):
         return None
+    return num if math.isfinite(num) else None
 
 
 def _int(value: Any, default: int = 0) -> int:
@@ -71,10 +75,14 @@ def parse_workouts(data: Any) -> list[Workout]:
     for record in data:
         if not isinstance(record, dict):
             continue
+        training_id = _int(record.get("trainingId") or record.get("id"))
+        if not training_id:
+            _LOGGER.debug("Skipping workout record without an id")
+            continue
         raw_type = _int(record.get("type"))
         workouts.append(
             Workout(
-                training_id=_int(record.get("trainingId", record.get("id"))),
+                training_id=training_id,
                 title=str(record.get("title") or "Workout"),
                 kind=_kind(raw_type),
                 start=_start(record),

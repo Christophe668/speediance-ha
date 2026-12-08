@@ -63,12 +63,13 @@ def new_workouts(
 
     ``workouts`` is newest first. With no last seen id (first run) nothing is
     new. If the last seen workout is still in the list, everything before it
-    is new; otherwise fall back to comparing start times.
+    is new; otherwise fall back to comparing start times. An id <= 0 is the
+    empty-window marker (-1; 0 from older versions), never a real workout.
     """
     if last_seen_id is None:
         return []
     ids = [w.training_id for w in workouts]
-    if last_seen_id in ids:
+    if last_seen_id > 0 and last_seen_id in ids:
         fresh = workouts[: ids.index(last_seen_id)]
     elif last_seen_start is not None:
         fresh = [w for w in workouts if w.start is not None and w.start > last_seen_start]

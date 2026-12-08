@@ -8,7 +8,11 @@ from homeassistant import config_entries
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.data_entry_flow import FlowResultType
 
-from custom_components.speediance.api import SpeedianceAuthError, SpeedianceError
+from custom_components.speediance.api import (
+    SpeedianceApiError,
+    SpeedianceAuthError,
+    SpeedianceError,
+)
 from custom_components.speediance.const import (
     CONF_APP_TYPE,
     CONF_REGION,
@@ -52,6 +56,7 @@ async def test_user_flow_creates_entry(hass, mock_client):
     [
         (SpeedianceAuthError("bad"), "invalid_auth"),
         (SpeedianceError("down"), "cannot_connect"),
+        (SpeedianceApiError(500, "down"), "cannot_connect"),
     ],
 )
 async def test_user_flow_errors(hass, mock_client, exc, error):

@@ -8,12 +8,14 @@ import os
 import time
 from datetime import date, datetime
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import aiohttp
 
 from .const import (
     APP_TYPES,
     BASE_URLS,
+    CODE_BAD_CREDENTIALS,
     CODE_EXPIRED,
     CODE_OK,
     CODE_SESSION_TAKEN,
@@ -95,13 +97,20 @@ class SpeedianceClient:
     def _base_url(self) -> str:
         return BASE_URLS[self.region]
 
+    def _utc_offset(self) -> str:
+        try:
+            zone = ZoneInfo(self._timezone)
+        except (ZoneInfoNotFoundError, ValueError):
+            return datetime.now().astimezone().strftime("%z")
+        return datetime.now(zone).strftime("%z")
+
     def _headers(self, authenticated: bool = True) -> dict[str, str]:
         headers = {
             "App_type": self._app_type,
             "Versioncode": "1",
             "Timestamp": str(int(time.time() * 1000)),
             "Timezone": self._timezone,
-            "Utc_offset": datetime.now().astimezone().strftime("%z"),
+            "Utc_offset": self._utc_offset(),
             "Mobiledevices": MOBILE_DEVICES,
             "Accept-Language": "en",
             "Content-Type": "application/json",
@@ -149,12 +158,17 @@ class SpeedianceClient:
             json_body={"type": _LOGIN_TYPE_EMAIL, "userIdentity": self._email},
             authenticated=False,
         )
+        code = payload.get("code")
+        if code != CODE_OK:
+            raise SpeedianceApiError(code, str(payload.get("message", "")))
         data = payload.get("data")
-        return (
-            payload.get("code") == CODE_OK
-            and isinstance(data, dict)
-            and bool(data.get("isExist"))
-        )
+        if not isinstance(data, dict):
+            raise SpeedianceApiError(code, "Unexpected verifyIdentity data")
+        if not data.get("isExist"):
+            return False
+        if data.get("hasPwd") is False:
+            raise SpeedianceAuthError("Account has no password login")
+        return True
 
     async def login(self) -> None:
         """Authenticate and store token, user id and resolved region."""
@@ -172,11 +186,19 @@ class SpeedianceClient:
             [REGION_EU, REGION_GLOBAL] if self.region == REGION_AUTO else [self.region]
         )
         resolved: str | None = None
+        last_error: SpeedianceApiError | None = None
         for region in candidates:
-            if await self._verify_identity(region):
+            try:
+                found = await self._verify_identity(region)
+            except SpeedianceApiError as err:
+                last_error = err
+                continue
+            if found:
                 resolved = region
                 break
         if resolved is None:
+            if last_error is not None:
+                raise last_error
             raise SpeedianceAuthError("Account not found")
 
         payload = await self._send(
@@ -190,14 +212,13 @@ class SpeedianceClient:
             },
             authenticated=False,
         )
+        code = payload.get("code")
         data = payload.get("data")
-        if (
-            payload.get("code") != CODE_OK
-            or not isinstance(data, dict)
-            or not data.get("token")
-        ):
+        if code not in (CODE_OK, CODE_BAD_CREDENTIALS):
+            raise SpeedianceApiError(code, str(payload.get("message", "")))
+        if code != CODE_OK or not isinstance(data, dict) or not data.get("token"):
             raise SpeedianceAuthError(
-                f"Login rejected (code {payload.get('code')}): {payload.get('message')}"
+                f"Login rejected (code {code}): {payload.get('message')}"
             )
         self.region = resolved
         self._token = data["token"]

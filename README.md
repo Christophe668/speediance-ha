@@ -57,7 +57,7 @@ If another client keeps taking the slot, after three consecutive conflicts polli
 | Strength score | Overall strength score; attributes: per-region score and one-rep max (chest, legs, back, shoulder), weak_side, imbalance |
 | Most fatigued muscle group | Muscle group with the highest fatigue; attributes: fatigue per muscle group |
 
-Health sensors become unavailable when their data cannot be fetched or is empty, rather than showing a misleading value.
+Health sensors are unavailable when their data could not be fetched. A value that is simply absent (for example no muscle fatigue data yet) shows as unknown.
 
 ## Services
 

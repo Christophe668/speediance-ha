@@ -21,6 +21,7 @@ APP_TYPES = ("NANO", "BIKE")
 CODE_OK = 0
 CODE_SESSION_TAKEN = 90
 CODE_EXPIRED = 91
+CODE_BAD_CREDENTIALS = 1  # byPass: wrong email/password
 
 MOBILE_DEVICES = (
     '{"brand":"google","device":"emulator64","deviceType":"sdk_gphone64",'

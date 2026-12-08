@@ -7,7 +7,9 @@ from datetime import datetime, timedelta
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_capture_events
@@ -368,3 +370,62 @@ async def test_health_all_failed_is_update_failed(hass, mock_client, entry):
     assert isinstance(health.last_exception, UpdateFailed)
     assert health.last_update_success is False
     assert entry.runtime_data.conflicts == 2
+
+
+async def test_all_health_failed_at_setup_still_loads(hass, mock_client, entry):
+    mock_client.fetch_workouts.return_value = history(1, 2)
+    err = SpeedianceApiError(5, "boom")
+    for name in (
+        "fetch_training_load",
+        "fetch_physical_condition",
+        "fetch_muscle_fatigue",
+        "fetch_strength_score",
+    ):
+        getattr(mock_client, name).side_effect = err
+    await setup(hass, entry)
+    assert entry.runtime_data.health.data is None
+    assert mock_client.login.await_count == 1
+    reg = er.async_get(hass)
+    last = hass.states.get(reg.async_get_entity_id("sensor", DOMAIN, "123_last_workout"))
+    assert last.state == "W2"
+    cond = hass.states.get(
+        reg.async_get_entity_id("sensor", DOMAIN, "123_physical_condition")
+    )
+    assert cond.state == "unavailable"
+
+
+async def test_null_training_id_with_id_still_fires_event(hass, mock_client, entry):
+    events = async_capture_events(hass, EVENT_WORKOUT_COMPLETED)
+    mock_client.fetch_workouts.return_value = history(1)
+    await setup(hass, entry)
+    mock_client.fetch_workouts.return_value = history(1, 2)
+    await entry.runtime_data.workouts.async_refresh()
+    await hass.async_block_till_done()
+    assert [e.data["training_id"] for e in events] == [2]
+
+
+async def test_empty_window_marker_does_not_swallow_workout_id_zero_like(
+    hass, mock_client, entry
+):
+    """Marker is -1 now; a stored legacy marker of 0 still falls back to start."""
+    events = async_capture_events(hass, EVENT_WORKOUT_COMPLETED)
+    await setup(hass, entry)
+    assert entry.runtime_data.workouts._last_id == -1
+    # Legacy marker from older runs.
+    await entry.runtime_data.workouts._save(
+        0, dt_util.utcnow() - timedelta(days=35)
+    )
+    mock_client.fetch_workouts.return_value = history(1)
+    await entry.runtime_data.workouts.async_refresh()
+    await hass.async_block_till_done()
+    assert [e.data["training_id"] for e in events] == [1]
+
+
+async def test_remove_entry_deletes_store(hass, mock_client, entry):
+    await setup(hass, entry)
+    await entry.runtime_data.workouts._save(5, None)
+    store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
+    assert await store.async_load() is not None
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await Store(hass, 1, f"{DOMAIN}.{entry.entry_id}").async_load() is None

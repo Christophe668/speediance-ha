@@ -16,6 +16,7 @@ from homeassistant.components.sensor import (
 from homeassistant.const import UnitOfMass, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from . import SpeedianceConfigEntry
 from .const import CONF_UNIT, DEFAULT_UNIT, MUSCLE_GROUPS, UNIT_LB
@@ -53,7 +54,7 @@ def _last_workout_attrs(data: WorkoutsData, unit: str) -> dict[str, Any]:
     if w is None:
         return {}
     return {
-        "start": w.start.isoformat() if w.start else None,
+        "start": dt_util.as_local(w.start).isoformat() if w.start else None,
         "duration_min": round(w.duration_s / 60, 1),
         "volume": w.volume,
         "unit": unit,

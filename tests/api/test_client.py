@@ -181,3 +181,53 @@ async def test_concurrent_expiry_relogs_once(mock_api, client):
     results = await asyncio.gather(*(client.request("GET", PATH) for _ in range(3)))
     assert results == [[1], [1], [1]]
     assert len(login_posts(mock_api)[0][1]) == 2  # initial + ONE re-login
+
+
+async def test_verify_identity_nonzero_code_is_not_auth_error(mock_api, client):
+    mock_api.post(
+        f"{GLOBAL}/app/v2/login/verifyIdentity",
+        payload={"code": 500, "message": "maintenance", "data": None},
+    )
+    with pytest.raises(SpeedianceApiError) as exc:
+        await client.login()
+    assert not isinstance(exc.value, SpeedianceAuthError)
+
+
+async def test_auto_region_all_errors_raise_api_error(mock_api, session):
+    for base in (EU, GLOBAL):
+        mock_api.post(
+            f"{base}/app/v2/login/verifyIdentity",
+            payload={"code": 500, "message": "down", "data": None},
+        )
+    c = SpeedianceClient(session, "me@example.com", PASSWORD)
+    with pytest.raises(SpeedianceApiError):
+        await c.login()
+
+
+async def test_auto_region_error_then_global_ok(mock_api, session):
+    mock_api.post(
+        f"{EU}/app/v2/login/verifyIdentity",
+        payload={"code": 500, "message": "down", "data": None},
+    )
+    add_login(mock_api, GLOBAL)
+    c = SpeedianceClient(session, "me@example.com", PASSWORD)
+    await c.login()
+    assert c.region == "Global"
+
+
+async def test_bypass_other_code_raises_api_error(mock_api, client):
+    mock_api.post(
+        f"{GLOBAL}/app/v2/login/verifyIdentity",
+        payload=ok({"isExist": True, "hasPwd": True}),
+    )
+    mock_api.post(
+        f"{GLOBAL}/app/v2/login/byPass",
+        payload={"code": 503, "message": "busy", "data": None},
+    )
+    with pytest.raises(SpeedianceApiError):
+        await client.login()
+
+
+async def test_utc_offset_follows_configured_timezone(mock_api, session):
+    c = SpeedianceClient(session, "a@b.c", "pw", timezone="Asia/Tokyo")
+    assert c._headers()["Utc_offset"] == "+0900"

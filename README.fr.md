@@ -45,19 +45,19 @@ Si un autre client reprend sans cesse l'emplacement, après trois conflits cons�
 
 | Entité | Signification |
 | --- | --- |
-| Last workout | Titre de la dernière séance ; attributs : start, duration_min, volume, unit, calories, training_id |
-| Last workout time | Horodatage de la dernière séance |
-| Days since last workout | Nombre de jours depuis la dernière séance |
-| Workouts this week | Séances effectuées cette semaine |
-| Volume 7 days | Volume total soulevé sur 7 jours, en kg ou lb selon votre réglage |
-| Training time 7 days | Minutes d'entraînement sur 7 jours |
-| Calories 7 days | Calories dépensées sur 7 jours (kcal) |
-| Training load today | Charge d'entraînement du jour (TRIMP) ; attributs : recommend_min, recommend_max |
-| Physical condition | Score de condition physique ; attributs : fitness, fatigue, status |
-| Strength score | Score de force global ; attributs : score et 1RM par zone (chest, legs, back, shoulder), weak_side, imbalance |
-| Most fatigued muscle group | Groupe musculaire le plus fatigué ; attributs : fatigue par groupe |
+| Dernière séance | Titre de la dernière séance ; attributs : start, duration_min, volume, unit, calories, training_id |
+| Heure de la dernière séance | Horodatage de la dernière séance |
+| Jours depuis la dernière séance | Nombre de jours depuis la dernière séance |
+| Séances cette semaine | Séances effectuées cette semaine |
+| Volume 7 jours | Volume total soulevé sur 7 jours, en kg ou lb selon votre réglage |
+| Durée d'entraînement 7 jours | Minutes d'entraînement sur 7 jours |
+| Calories 7 jours | Calories dépensées sur 7 jours (kcal) |
+| Charge d'entraînement du jour | Charge d'entraînement du jour (TRIMP) ; attributs : recommend_min, recommend_max |
+| Condition physique | Score de condition physique ; attributs : fitness, fatigue, status |
+| Score de force | Score de force global ; attributs : score et 1RM par zone (chest, legs, back, shoulder), weak_side, imbalance |
+| Groupe musculaire le plus fatigué | Groupe musculaire le plus fatigué ; attributs : fatigue par groupe |
 
-Les capteurs de santé deviennent indisponibles quand leurs données ne peuvent pas être récupérées ou sont vides, plutôt que d'afficher une valeur trompeuse.
+Les capteurs de santé sont indisponibles quand leurs données n'ont pas pu être récupérées. Une valeur simplement absente (par exemple pas encore de données de fatigue musculaire) s'affiche comme inconnue.
 
 ## Services
 
