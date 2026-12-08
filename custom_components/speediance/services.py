@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -16,9 +17,9 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.util import dt as dt_util
 
-from .api import SpeedianceApiError, SpeedianceError
+from .api import SpeedianceApiError, SpeedianceError, SpeedianceSessionTakenError
 from .const import CONF_UNIT, DEFAULT_UNIT, DOMAIN
-from .coordinator import MAX_CONFLICTS
+from .coordinator import MAX_CONFLICTS, record_conflict
 from .models import Workout
 
 if TYPE_CHECKING:
@@ -34,6 +35,8 @@ ATTR_TRAINING_ID = "training_id"
 DEFAULT_DAYS = 14
 MAX_DAYS = 90
 COMPACT_THRESHOLD = 8
+MAX_DETAILS = 10
+DETAIL_DELAY = 0.5
 PRIVATE_INFO_KEYS = ("username", "avatar")
 
 GET_WORKOUTS_SCHEMA = vol.Schema(
@@ -93,33 +96,41 @@ def _clean_detail(detail: dict[str, Any]) -> dict[str, Any]:
 
 
 def _resolve_entry(hass: HomeAssistant, entry_id: str | None) -> SpeedianceConfigEntry:
-    loaded = [
-        e
-        for e in hass.config_entries.async_loaded_entries(DOMAIN)
-        if hasattr(e, "runtime_data")
-    ]
+    loaded = hass.config_entries.async_loaded_entries(DOMAIN)
     if entry_id is not None:
         for entry in loaded:
             if entry.entry_id == entry_id:
                 return entry
         raise ServiceValidationError(
-            f"{entry_id} is not a loaded Speediance config entry"
+            translation_domain=DOMAIN,
+            translation_key="entry_not_loaded",
+            translation_placeholders={"entry_id": entry_id},
         )
     if len(loaded) == 1:
         return loaded[0]
-    if not loaded:
-        raise ServiceValidationError("No Speediance account is loaded")
     raise ServiceValidationError(
-        "Several Speediance accounts are loaded; specify config_entry_id"
+        translation_domain=DOMAIN,
+        translation_key="no_entry" if not loaded else "ambiguous_entry",
     )
 
 
 def _check_not_paused(entry: SpeedianceConfigEntry) -> None:
     if entry.runtime_data.conflicts >= MAX_CONFLICTS:
         raise HomeAssistantError(
-            "Speediance requests are paused: the session slot is used by "
-            "another client. Change the device slot in the options, then reload."
+            translation_domain=DOMAIN, translation_key="paused_conflict"
         )
+
+
+def _request_failed(
+    hass: HomeAssistant, entry: SpeedianceConfigEntry, err: SpeedianceError
+) -> HomeAssistantError:
+    if isinstance(err, SpeedianceSessionTakenError):
+        record_conflict(hass, entry)
+    return HomeAssistantError(
+        translation_domain=DOMAIN,
+        translation_key="request_failed",
+        translation_placeholders={"error": str(err)},
+    )
 
 
 async def _fetch_detail(
@@ -134,6 +145,8 @@ async def _async_get_workouts(call: ServiceCall) -> ServiceResponse:
     entry = _resolve_entry(call.hass, call.data.get(ATTR_CONFIG_ENTRY_ID))
     _check_not_paused(entry)
     today = dt_util.now().date()
+    want_details = call.data[ATTR_DETAILS]
+    fetched = 0
     try:
         workouts = await entry.runtime_data.client.fetch_workouts(
             today - timedelta(days=call.data[ATTR_DAYS]), today
@@ -141,17 +154,28 @@ async def _async_get_workouts(call: ServiceCall) -> ServiceResponse:
         items = []
         for workout in workouts:
             item = _workout_dict(workout)
-            if call.data[ATTR_DETAILS]:
-                try:
-                    item["detail"] = await _fetch_detail(
-                        entry, workout.training_id, workout.raw_type
-                    )
-                except SpeedianceApiError:
-                    item["detail"] = None
+            if want_details:
+                item["detail"] = None
+                if fetched < MAX_DETAILS:
+                    if fetched:
+                        await asyncio.sleep(DETAIL_DELAY)
+                    fetched += 1
+                    try:
+                        item["detail"] = await _fetch_detail(
+                            entry, workout.training_id, workout.raw_type
+                        )
+                    except SpeedianceApiError:
+                        pass
             items.append(item)
     except SpeedianceError as err:
-        raise HomeAssistantError(f"Speediance request failed: {err}") from err
-    return {"unit": entry.data.get(CONF_UNIT, DEFAULT_UNIT), "workouts": items}
+        raise _request_failed(call.hass, entry, err) from err
+    response: dict[str, Any] = {
+        "unit": entry.data.get(CONF_UNIT, DEFAULT_UNIT),
+        "workouts": items,
+    }
+    if want_details:
+        response["details_truncated"] = len(workouts) > MAX_DETAILS
+    return response
 
 
 async def _async_get_workout(call: ServiceCall) -> ServiceResponse:
@@ -167,10 +191,12 @@ async def _async_get_workout(call: ServiceCall) -> ServiceResponse:
         detail = await _fetch_detail(entry, training_id, known.raw_type if known else 0)
     except SpeedianceApiError as err:
         raise ServiceValidationError(
-            f"No Speediance workout found with id {training_id}"
+            translation_domain=DOMAIN,
+            translation_key="workout_not_found",
+            translation_placeholders={"training_id": str(training_id)},
         ) from err
     except SpeedianceError as err:
-        raise HomeAssistantError(f"Speediance request failed: {err}") from err
+        raise _request_failed(call.hass, entry, err) from err
     return {
         "unit": entry.data.get(CONF_UNIT, DEFAULT_UNIT),
         "workout": _workout_dict(known) if known else {"training_id": training_id},

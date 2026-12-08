@@ -4,16 +4,23 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+from unittest.mock import patch
+
 import pytest
 import voluptuous as vol
 from homeassistant.util import dt as dt_util
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
+from homeassistant.helpers import issue_registry as ir
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
 from custom_components.speediance.api import (
     SpeedianceApiError,
     SpeedianceAuthError,
     SpeedianceError,
+    SpeedianceSessionTakenError,
 )
+from custom_components.speediance.coordinator import conflict_issue_id
 from custom_components.speediance.const import DOMAIN
 from custom_components.speediance.models import Workout
 
@@ -34,6 +41,12 @@ DETAIL = {
         {"actionLibraryName": "Squat", "finishedReps": list(range(1, 13)), "short": [1, 2]}
     ],
 }
+
+
+@pytest.fixture(autouse=True)
+def _no_delay():
+    with patch("custom_components.speediance.services.DETAIL_DELAY", 0):
+        yield
 
 
 async def _setup(hass, entry, mock_client):
@@ -133,3 +146,69 @@ async def test_unknown_config_entry_id_rejected(hass, mock_client, entry):
         await _call(hass, "get_workouts", {"config_entry_id": "nope"})
     resp = await _call(hass, "get_workouts", {"config_entry_id": entry.entry_id})
     assert resp["unit"] == "kg"
+
+
+def _many(n):
+    return [
+        Workout(
+            training_id=i,
+            title="W",
+            kind="free",
+            start=datetime(2026, 12, 1, tzinfo=timezone.utc),
+            duration_s=1,
+            calories=1,
+            volume=1.0,
+            raw_type=1,
+        )
+        for i in range(n)
+    ]
+
+
+async def test_details_capped_and_truncated(hass, mock_client, entry):
+    await _setup(hass, entry, mock_client)
+    mock_client.fetch_workouts.return_value = _many(12)
+    mock_client.fetch_workout_detail.reset_mock()
+    resp = await _call(hass, "get_workouts", {"details": True})
+    assert mock_client.fetch_workout_detail.await_count == 10
+    assert resp["details_truncated"] is True
+    assert resp["workouts"][9]["detail"] is not None
+    assert resp["workouts"][10]["detail"] is None
+
+
+async def test_details_not_truncated_within_cap(hass, mock_client, entry):
+    await _setup(hass, entry, mock_client)
+    mock_client.fetch_workouts.return_value = _many(10)
+    resp = await _call(hass, "get_workouts", {"details": True})
+    assert resp["details_truncated"] is False
+
+
+async def test_detail_calls_are_spaced(hass, mock_client, entry):
+    await _setup(hass, entry, mock_client)
+    mock_client.fetch_workouts.return_value = _many(3)
+    with patch("custom_components.speediance.services.asyncio.sleep") as sleep:
+        await _call(hass, "get_workouts", {"details": True})
+    assert sleep.await_count == 2
+
+
+async def test_session_taken_feeds_conflict_policy(hass, mock_client, entry):
+    await _setup(hass, entry, mock_client)
+    mock_client.fetch_workouts.side_effect = SpeedianceSessionTakenError("taken")
+    for _ in range(3):
+        with pytest.raises(HomeAssistantError):
+            await _call(hass, "get_workouts")
+    assert entry.runtime_data.conflicts == 3
+    assert ir.async_get(hass).async_get_issue(
+        DOMAIN, conflict_issue_id(entry.entry_id)
+    )
+
+
+async def test_multiple_entries_ambiguous(hass, mock_client, entry):
+    await _setup(hass, entry, mock_client)
+    other = MockConfigEntry(
+        domain=DOMAIN, unique_id="456", data=dict(entry.data), title="b"
+    )
+    other.add_to_hass(hass)
+    await hass.config_entries.async_setup(other.entry_id)
+    await hass.async_block_till_done()
+    with pytest.raises(ServiceValidationError):
+        await _call(hass, "get_workouts")

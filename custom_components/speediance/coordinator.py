@@ -78,6 +78,21 @@ def delete_conflict_issue(hass: HomeAssistant, entry_id: str) -> None:
     ir.async_delete_issue(hass, DOMAIN, conflict_issue_id(entry_id))
 
 
+def record_conflict(hass: HomeAssistant, entry: SpeedianceConfigEntry) -> None:
+    """Count a session conflict; at the limit, raise the repair issue."""
+    runtime = entry.runtime_data
+    runtime.conflicts += 1
+    if runtime.conflicts >= MAX_CONFLICTS:
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            conflict_issue_id(entry.entry_id),
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=ISSUE_SESSION_CONFLICT,
+        )
+
+
 class SpeedianceCoordinator[T](DataUpdateCoordinator[T]):
     """Shared error mapping and session-conflict policy.
 
@@ -119,16 +134,7 @@ class SpeedianceCoordinator[T](DataUpdateCoordinator[T]):
         except SpeedianceAuthError as err:
             raise ConfigEntryAuthFailed("Speediance credentials rejected") from err
         except SpeedianceSessionTakenError as err:
-            runtime.conflicts += 1
-            if runtime.conflicts >= MAX_CONFLICTS:
-                ir.async_create_issue(
-                    self.hass,
-                    DOMAIN,
-                    conflict_issue_id(self.config_entry.entry_id),
-                    is_fixable=False,
-                    severity=ir.IssueSeverity.WARNING,
-                    translation_key=ISSUE_SESSION_CONFLICT,
-                )
+            record_conflict(self.hass, self.config_entry)
             raise UpdateFailed(
                 f"Speediance session taken by another client "
                 f"({runtime.conflicts}/{MAX_CONFLICTS})"

@@ -142,5 +142,25 @@
         }
       }
     }
+  },
+  "exceptions": {
+    "entry_not_loaded": {
+      "message": "{entry_id} n'est pas un compte Speediance chargé."
+    },
+    "no_entry": {
+      "message": "Aucun compte Speediance n'est chargé."
+    },
+    "ambiguous_entry": {
+      "message": "Plusieurs comptes Speediance sont chargés ; indiquez config_entry_id."
+    },
+    "paused_conflict": {
+      "message": "Les requêtes Speediance sont suspendues : l'emplacement de session est utilisé par un autre client. Changez l'emplacement d'appareil dans les options, puis rechargez."
+    },
+    "request_failed": {
+      "message": "Échec de la requête Speediance : {error}"
+    },
+    "workout_not_found": {
+      "message": "Aucune séance Speediance trouvée avec l'identifiant {training_id}."
+    }
   }
 }

@@ -142,5 +142,25 @@
         }
       }
     }
+  },
+  "exceptions": {
+    "entry_not_loaded": {
+      "message": "{entry_id} is not a loaded Speediance account."
+    },
+    "no_entry": {
+      "message": "No Speediance account is loaded."
+    },
+    "ambiguous_entry": {
+      "message": "Several Speediance accounts are loaded; specify config_entry_id."
+    },
+    "paused_conflict": {
+      "message": "Speediance requests are paused: the session slot is used by another client. Change the device slot in the options, then reload."
+    },
+    "request_failed": {
+      "message": "Speediance request failed: {error}"
+    },
+    "workout_not_found": {
+      "message": "No Speediance workout found with id {training_id}."
+    }
   }
 }
