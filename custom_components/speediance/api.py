@@ -1,0 +1,213 @@
+"""Async client for the unofficial Speediance cloud API (read-only)."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import time
+from datetime import datetime
+from typing import Any
+
+import aiohttp
+
+from .const import (
+    APP_TYPES,
+    BASE_URLS,
+    CODE_EXPIRED,
+    CODE_OK,
+    CODE_SESSION_TAKEN,
+    MOBILE_DEVICES,
+    REGION_AUTO,
+    REGION_EU,
+    REGION_GLOBAL,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=30)
+_LOGIN_TYPE_EMAIL = 2
+
+
+class SpeedianceError(Exception):
+    """Base error for the Speediance client."""
+
+
+class SpeedianceAuthError(SpeedianceError):
+    """Credentials rejected or account not found."""
+
+
+class SpeedianceSessionTakenError(SpeedianceError):
+    """The session was taken over by another device (code 90) twice in a row."""
+
+
+class SpeedianceApiError(SpeedianceError):
+    """The API returned a non-zero code."""
+
+    def __init__(self, code: int, message: str = "") -> None:
+        super().__init__(f"Speediance API error {code}: {message}")
+        self.code = code
+        self.message = message
+
+
+def _local_timezone_name() -> str:
+    """Best-effort IANA name of the local timezone (ASCII only)."""
+    name = os.environ.get("TZ", "")
+    if not name:
+        try:
+            target = os.path.realpath("/etc/localtime")
+            if "zoneinfo/" in target:
+                name = target.split("zoneinfo/", 1)[1]
+        except OSError:
+            name = ""
+    if not name or not name.isascii():
+        return "UTC"
+    return name
+
+
+class SpeedianceClient:
+    """Client authenticating on a non-intrusive device slot (NANO/BIKE)."""
+
+    def __init__(
+        self,
+        session: aiohttp.ClientSession,
+        email: str,
+        password: str,
+        region: str = REGION_AUTO,
+        app_type: str = "NANO",
+        timezone: str | None = None,
+    ) -> None:
+        if app_type not in APP_TYPES:
+            raise ValueError(f"app_type must be one of {APP_TYPES}, got {app_type!r}")
+        self._session = session
+        self._email = email
+        self._password = password
+        self.region = region
+        self._app_type = app_type
+        self._timezone = timezone or _local_timezone_name()
+        self.user_id: str | None = None
+        self._token: str | None = None
+        self._login_lock = asyncio.Lock()
+
+    @property
+    def _base_url(self) -> str:
+        return BASE_URLS[self.region]
+
+    def _headers(self, authenticated: bool = True) -> dict[str, str]:
+        headers = {
+            "App_type": self._app_type,
+            "Versioncode": "1",
+            "Timestamp": str(int(time.time() * 1000)),
+            "Timezone": self._timezone,
+            "Utc_offset": datetime.now().astimezone().strftime("%z"),
+            "Mobiledevices": MOBILE_DEVICES,
+            "Accept-Language": "en",
+            "Content-Type": "application/json",
+            "User-Agent": "Dart/3.9 (dart:io)",
+        }
+        if authenticated and self._token:
+            headers["Token"] = self._token
+            headers["App_user_id"] = str(self.user_id)
+        return headers
+
+    async def _send(
+        self,
+        method: str,
+        base_url: str,
+        path: str,
+        *,
+        params: dict | None = None,
+        json_body: dict | None = None,
+        authenticated: bool = True,
+    ) -> dict[str, Any]:
+        """Perform one HTTP call and return the decoded response envelope."""
+        url = f"{base_url}{path}"
+        try:
+            async with self._session.request(
+                method,
+                url,
+                params=params,
+                json=json_body,
+                headers=self._headers(authenticated),
+                timeout=REQUEST_TIMEOUT,
+            ) as resp:
+                resp.raise_for_status()
+                payload = await resp.json(content_type=None)
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise SpeedianceError(f"Request to {path} failed: {err}") from err
+        if not isinstance(payload, dict):
+            raise SpeedianceError(f"Unexpected response from {path}")
+        return payload
+
+    async def _verify_identity(self, region: str) -> bool:
+        payload = await self._send(
+            "POST",
+            BASE_URLS[region],
+            "/app/v2/login/verifyIdentity",
+            json_body={"type": _LOGIN_TYPE_EMAIL, "userIdentity": self._email},
+            authenticated=False,
+        )
+        data = payload.get("data") or {}
+        return payload.get("code") == CODE_OK and bool(data.get("isExist"))
+
+    async def login(self) -> None:
+        """Authenticate and store token, user id and resolved region."""
+        async with self._login_lock:
+            await self._login()
+
+    async def _login(self) -> None:
+        candidates = (
+            [REGION_EU, REGION_GLOBAL] if self.region == REGION_AUTO else [self.region]
+        )
+        resolved: str | None = None
+        for region in candidates:
+            if await self._verify_identity(region):
+                resolved = region
+                break
+        if resolved is None:
+            raise SpeedianceAuthError("Account not found")
+
+        payload = await self._send(
+            "POST",
+            BASE_URLS[resolved],
+            "/app/v2/login/byPass",
+            json_body={
+                "userIdentity": self._email,
+                "password": self._password,
+                "type": _LOGIN_TYPE_EMAIL,
+            },
+            authenticated=False,
+        )
+        data = payload.get("data") or {}
+        if payload.get("code") != CODE_OK or not data.get("token"):
+            raise SpeedianceAuthError(
+                f"Login rejected (code {payload.get('code')}): {payload.get('message')}"
+            )
+        self.region = resolved
+        self._token = data["token"]
+        self.user_id = str(data["appUserId"])
+        _LOGGER.debug("Logged in on region %s", resolved)
+
+    async def request(
+        self, method: str, path: str, params: dict | None = None
+    ) -> Any:
+        """Call an authenticated endpoint and return the envelope's data."""
+        if self._token is None:
+            await self.login()
+
+        relogged = False
+        while True:
+            payload = await self._send(method, self._base_url, path, params=params)
+            code = payload.get("code")
+            if code == CODE_OK:
+                return payload.get("data")
+            message = str(payload.get("message", ""))
+            if code in (CODE_SESSION_TAKEN, CODE_EXPIRED) and not relogged:
+                relogged = True
+                await self.login()
+                continue
+            if code == CODE_SESSION_TAKEN:
+                raise SpeedianceSessionTakenError(
+                    "Session taken over by another device"
+                )
+            raise SpeedianceApiError(code if isinstance(code, int) else -1, message)

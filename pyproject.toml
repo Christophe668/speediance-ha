@@ -1,0 +1,20 @@
+[project]
+name = "speediance-ha"
+version = "0.1.0"
+description = "Home Assistant integration for Speediance (Gym Monster)"
+requires-python = ">=3.13"
+dependencies = ["aiohttp"]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "pytest-asyncio",
+    "aioresponses",
+    # aioresponses 0.7.9 breaks on aiohttp >= 3.13 (ClientResponse stream_writer)
+    "aiohttp<3.13",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
