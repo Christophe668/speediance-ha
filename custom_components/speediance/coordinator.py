@@ -6,7 +6,7 @@ import logging
 from abc import abstractmethod
 from collections.abc import Awaitable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant
@@ -44,6 +44,7 @@ MAX_CONFLICTS = 3
 WORKOUT_WINDOW_DAYS = 35
 TRAINING_LOAD_DAYS = 7
 HEALTH_INTERVAL = timedelta(minutes=60)
+HEALTH_METRICS = 4
 STORE_VERSION = 1
 
 
@@ -68,12 +69,22 @@ class HealthData:
     strength: dict | None
 
 
-def delete_conflict_issue(hass: HomeAssistant) -> None:
-    ir.async_delete_issue(hass, DOMAIN, ISSUE_SESSION_CONFLICT)
+def conflict_issue_id(entry_id: str) -> str:
+    """Repair issue id for a session conflict on one config entry."""
+    return f"{ISSUE_SESSION_CONFLICT}_{entry_id}"
+
+
+def delete_conflict_issue(hass: HomeAssistant, entry_id: str) -> None:
+    ir.async_delete_issue(hass, DOMAIN, conflict_issue_id(entry_id))
 
 
 class SpeedianceCoordinator[T](DataUpdateCoordinator[T]):
-    """Shared error mapping and session-conflict policy."""
+    """Shared error mapping and session-conflict policy.
+
+    ``data`` may be None: setup tolerates a session conflict on the first
+    refresh so the conflict policy can run, leaving no data until a refresh
+    succeeds.
+    """
 
     config_entry: SpeedianceConfigEntry
 
@@ -113,7 +124,7 @@ class SpeedianceCoordinator[T](DataUpdateCoordinator[T]):
                 ir.async_create_issue(
                     self.hass,
                     DOMAIN,
-                    ISSUE_SESSION_CONFLICT,
+                    conflict_issue_id(self.config_entry.entry_id),
                     is_fixable=False,
                     severity=ir.IssueSeverity.WARNING,
                     translation_key=ISSUE_SESSION_CONFLICT,
@@ -125,12 +136,15 @@ class SpeedianceCoordinator[T](DataUpdateCoordinator[T]):
         except SpeedianceError as err:
             raise UpdateFailed(f"Speediance error: {err}") from err
         runtime.conflicts = 0
-        delete_conflict_issue(self.hass)
+        delete_conflict_issue(self.hass, self.config_entry.entry_id)
         return data
 
 
 class WorkoutsCoordinator(SpeedianceCoordinator[WorkoutsData]):
-    """Polls the workout history and fires workout-completed events."""
+    """Polls the workout history and fires workout-completed events.
+
+    ``data`` is None until the first successful refresh.
+    """
 
     def __init__(self, hass: HomeAssistant, entry: SpeedianceConfigEntry) -> None:
         minutes = entry.options.get(CONF_SCAN_MINUTES, DEFAULT_SCAN_MINUTES)
@@ -153,7 +167,7 @@ class WorkoutsCoordinator(SpeedianceCoordinator[WorkoutsData]):
         workouts = await self.config_entry.runtime_data.client.fetch_workouts(
             today - timedelta(days=WORKOUT_WINDOW_DAYS), today
         )
-        await self._report_new(workouts)
+        await self._report_new(workouts, today - timedelta(days=WORKOUT_WINDOW_DAYS))
         return WorkoutsData(
             workouts=workouts,
             latest=workouts[0] if workouts else None,
@@ -162,12 +176,22 @@ class WorkoutsCoordinator(SpeedianceCoordinator[WorkoutsData]):
             rolling=rolling_7d(workouts, now),
         )
 
-    async def _report_new(self, workouts: list[Workout]) -> None:
-        if not workouts:
-            return
+    async def _report_new(self, workouts: list[Workout], window_start: date) -> None:
         if self._last_id is None:
             # First run: remember the newest workout, announce nothing.
-            await self._remember(workouts[0])
+            if workouts:
+                await self._remember(workouts[0])
+            else:
+                # Empty window: any workout appearing later is new, so mark
+                # the window start as last seen (id 0 matches no workout).
+                await self._save(
+                    0,
+                    datetime.combine(
+                        window_start, time.min, tzinfo=dt_util.get_default_time_zone()
+                    ),
+                )
+            return
+        if not workouts:
             return
         fresh = new_workouts(workouts, self._last_id, self._last_start)
         if not fresh:
@@ -193,25 +217,34 @@ class WorkoutsCoordinator(SpeedianceCoordinator[WorkoutsData]):
         await self._remember(fresh[-1])
 
     async def _remember(self, workout: Workout) -> None:
-        self._last_id = workout.training_id
-        self._last_start = workout.start
+        await self._save(workout.training_id, workout.start)
+
+    async def _save(self, last_id: int, last_start: datetime | None) -> None:
+        self._last_id = last_id
+        self._last_start = last_start
         await self._store.async_save(
             {
-                "last_id": workout.training_id,
-                "last_start": workout.start.isoformat() if workout.start else None,
+                "last_id": last_id,
+                "last_start": last_start.isoformat() if last_start else None,
             }
         )
 
 
 class HealthCoordinator(SpeedianceCoordinator[HealthData]):
-    """Polls health metrics hourly; each metric fails independently."""
+    """Polls health metrics hourly; each metric fails independently.
+
+    A refresh fails only if every metric failed. ``data`` is None until the
+    first successful refresh.
+    """
 
     def __init__(self, hass: HomeAssistant, entry: SpeedianceConfigEntry) -> None:
         super().__init__(hass, entry, "health", HEALTH_INTERVAL)
+        self._failures = 0
 
     async def _fetch(self) -> HealthData:
         client = self.config_entry.runtime_data.client
         today = dt_util.now().date()
+        self._failures = 0
         load_rows = await self._optional(
             "training load",
             client.fetch_training_load(
@@ -227,7 +260,7 @@ class HealthCoordinator(SpeedianceCoordinator[HealthData]):
             ),
             None,
         )
-        return HealthData(
+        data = HealthData(
             training_load=training_load,
             condition=await self._optional(
                 "physical condition", client.fetch_physical_condition(today)
@@ -239,6 +272,9 @@ class HealthCoordinator(SpeedianceCoordinator[HealthData]):
                 "strength score", client.fetch_strength_score()
             ),
         )
+        if self._failures == HEALTH_METRICS:
+            raise UpdateFailed("All Speediance health requests failed")
+        return data
 
     async def _optional[R](self, what: str, call: Awaitable[R]) -> R | None:
         """Await one fetch; API errors yield None, auth/session errors propagate."""
@@ -248,4 +284,5 @@ class HealthCoordinator(SpeedianceCoordinator[HealthData]):
             raise
         except SpeedianceError as err:
             _LOGGER.debug("Fetching %s failed: %s", what, err)
+            self._failures += 1
             return None

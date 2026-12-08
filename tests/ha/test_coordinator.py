@@ -71,8 +71,10 @@ async def reload(hass: HomeAssistant, entry) -> None:
     assert entry.state is ConfigEntryState.LOADED
 
 
-def conflict_issue(hass: HomeAssistant):
-    return ir.async_get(hass).async_get_issue(DOMAIN, "session_conflict")
+def conflict_issue(hass: HomeAssistant, entry):
+    return ir.async_get(hass).async_get_issue(
+        DOMAIN, f"session_conflict_{entry.entry_id}"
+    )
 
 
 async def test_setup_populates_coordinators(hass, mock_client, entry):
@@ -214,7 +216,7 @@ async def _three_conflicts(hass, mock_client, entry):
     workouts = entry.runtime_data.workouts
     health = entry.runtime_data.health
     for coordinator, expected in ((workouts, 1), (health, 2), (workouts, 3)):
-        assert conflict_issue(hass) is None
+        assert conflict_issue(hass, entry) is None
         await coordinator.async_refresh()
         assert isinstance(coordinator.last_exception, UpdateFailed)
         assert entry.runtime_data.conflicts == expected
@@ -226,7 +228,7 @@ async def test_session_taken_three_times_creates_repair_issue(
     await setup(hass, entry)
     await _three_conflicts(hass, mock_client, entry)
 
-    issue = conflict_issue(hass)
+    issue = conflict_issue(hass, entry)
     assert issue is not None
     assert issue.is_fixable is False
     assert issue.severity is ir.IssueSeverity.WARNING
@@ -257,7 +259,7 @@ async def test_session_taken_three_times_creates_repair_issue(
     )
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED
-    assert conflict_issue(hass) is None
+    assert conflict_issue(hass, entry) is None
     assert entry.runtime_data.conflicts == 0
     assert mock_client.fetch_workouts.await_count > calls[0]
 
@@ -265,12 +267,12 @@ async def test_session_taken_three_times_creates_repair_issue(
 async def test_session_conflict_cleared_by_reload(hass, mock_client, entry):
     await setup(hass, entry)
     await _three_conflicts(hass, mock_client, entry)
-    assert conflict_issue(hass) is not None
+    assert conflict_issue(hass, entry) is not None
 
     mock_client.fetch_workouts.side_effect = None
     mock_client.fetch_strength_score.side_effect = None
     await reload(hass, entry)
-    assert conflict_issue(hass) is None
+    assert conflict_issue(hass, entry) is None
     assert entry.runtime_data.conflicts == 0
 
 
@@ -291,4 +293,78 @@ async def test_success_resets_conflict_counter(hass, mock_client, entry):
     await workouts.async_refresh()
     await workouts.async_refresh()
     assert entry.runtime_data.conflicts == 2
-    assert conflict_issue(hass) is None
+    assert conflict_issue(hass, entry) is None
+
+
+async def test_session_taken_on_first_refresh_still_loads(hass, mock_client, entry):
+    taken = SpeedianceSessionTakenError("taken")
+    mock_client.fetch_workouts.side_effect = taken
+    mock_client.fetch_strength_score.side_effect = taken
+    await setup(hass, entry)
+    assert entry.runtime_data.conflicts == 1
+    assert entry.runtime_data.workouts.data is None
+    assert entry.runtime_data.health.data is None
+    assert mock_client.login.await_count == 1
+
+    await entry.runtime_data.health.async_refresh()
+    await entry.runtime_data.workouts.async_refresh()
+    assert entry.runtime_data.conflicts == 3
+    assert conflict_issue(hass, entry) is not None
+
+    calls = (
+        mock_client.fetch_workouts.await_count,
+        mock_client.fetch_training_load.await_count,
+    )
+    await entry.runtime_data.workouts.async_refresh()
+    await entry.runtime_data.health.async_refresh()
+    assert (
+        mock_client.fetch_workouts.await_count,
+        mock_client.fetch_training_load.await_count,
+    ) == calls
+
+
+async def test_other_first_refresh_error_retries_setup(hass, mock_client, entry):
+    mock_client.fetch_workouts.side_effect = SpeedianceApiError(5, "boom")
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+
+
+async def test_empty_first_run_then_new_workout_fires(hass, mock_client, entry):
+    events = async_capture_events(hass, EVENT_WORKOUT_COMPLETED)
+    await setup(hass, entry)
+    await entry.runtime_data.workouts.async_refresh()
+
+    # Survives a restart too.
+    await reload(hass, entry)
+    mock_client.fetch_workouts.return_value = history(1)
+    await entry.runtime_data.workouts.async_refresh()
+    await hass.async_block_till_done()
+    assert [e.data["training_id"] for e in events] == [1]
+
+
+async def test_issue_deleted_on_unload(hass, mock_client, entry):
+    await setup(hass, entry)
+    await _three_conflicts(hass, mock_client, entry)
+    assert conflict_issue(hass, entry) is not None
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert conflict_issue(hass, entry) is None
+
+
+async def test_health_all_failed_is_update_failed(hass, mock_client, entry):
+    await setup(hass, entry)
+    health = entry.runtime_data.health
+    entry.runtime_data.conflicts = 2
+    err = SpeedianceApiError(5, "boom")
+    for name in (
+        "fetch_training_load",
+        "fetch_physical_condition",
+        "fetch_muscle_fatigue",
+        "fetch_strength_score",
+    ):
+        getattr(mock_client, name).side_effect = err
+    await health.async_refresh()
+    assert isinstance(health.last_exception, UpdateFailed)
+    assert health.last_update_success is False
+    assert entry.runtime_data.conflicts == 2

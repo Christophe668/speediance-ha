@@ -48,18 +48,28 @@ async def async_setup_entry(hass: HomeAssistant, entry: SpeedianceConfigEntry) -
         raise ConfigEntryNotReady(f"Cannot reach Speediance: {err}") from err
 
     # A (re)load is the user's way out of a session conflict: start clean.
-    delete_conflict_issue(hass)
-    entry.runtime_data = SpeedianceRuntimeData(
+    delete_conflict_issue(hass, entry.entry_id)
+    runtime = SpeedianceRuntimeData(
         client=client,
         workouts=WorkoutsCoordinator(hass, entry),
         health=HealthCoordinator(hass, entry),
     )
-    await entry.runtime_data.workouts.async_config_entry_first_refresh()
-    await entry.runtime_data.health.async_config_entry_first_refresh()
+    entry.runtime_data = runtime
+    for coordinator in (runtime.workouts, runtime.health):
+        try:
+            await coordinator.async_config_entry_first_refresh()
+        except ConfigEntryNotReady:
+            # Retrying setup would reset the conflict counter and log in again
+            # forever. Load anyway so the per-refresh conflict policy can
+            # escalate to a repair issue; coordinator data stays None.
+            if runtime.conflicts == 0:
+                raise
+            break
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: SpeedianceConfigEntry) -> bool:
     """Unload a config entry."""
+    delete_conflict_issue(hass, entry.entry_id)
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
