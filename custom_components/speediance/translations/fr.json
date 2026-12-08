@@ -1,0 +1,68 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Compte Speediance",
+        "description": "Connectez-vous avec votre compte de l'application Speediance.",
+        "data": {
+          "email": "Adresse e-mail",
+          "password": "Mot de passe",
+          "region": "Région",
+          "unit": "Unité de poids"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Réauthentification Speediance",
+        "description": "Le mot de passe de {email} n'est plus valide. Saisissez le mot de passe actuel.",
+        "data": {
+          "password": "Mot de passe"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Adresse e-mail ou mot de passe invalide.",
+      "cannot_connect": "Impossible de se connecter à Speediance.",
+      "unknown": "Erreur inattendue."
+    },
+    "abort": {
+      "already_configured": "Ce compte est déjà configuré.",
+      "reauth_successful": "Réauthentification réussie."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Options Speediance",
+        "data": {
+          "scan_minutes": "Intervalle de mise à jour (minutes)",
+          "app_type": "Emplacement d'appareil"
+        },
+        "data_description": {
+          "scan_minutes": "Minimum 5 minutes.",
+          "app_type": "Emplacement de connexion utilisé par l'intégration. NANO et BIKE ne vous déconnectent pas de l'application mobile."
+        }
+      }
+    }
+  },
+  "selector": {
+    "region": {
+      "options": {
+        "Auto": "Automatique",
+        "EU": "EU",
+        "Global": "Global"
+      }
+    },
+    "unit": {
+      "options": {
+        "kg": "kg",
+        "lb": "lb"
+      }
+    },
+    "app_type": {
+      "options": {
+        "NANO": "NANO",
+        "BIKE": "BIKE"
+      }
+    }
+  }
+}

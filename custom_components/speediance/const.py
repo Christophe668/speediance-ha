@@ -26,3 +26,19 @@ MOBILE_DEVICES = (
     '{"brand":"google","device":"emulator64","deviceType":"sdk_gphone64",'
     '"os":"","os_version":"31","manufacturer":"Google"}'
 )
+
+CONF_REGION = "region"
+CONF_UNIT = "unit"
+CONF_APP_TYPE = "app_type"
+CONF_SCAN_MINUTES = "scan_minutes"
+
+UNIT_KG = "kg"
+UNIT_LB = "lb"
+UNITS = (UNIT_KG, UNIT_LB)
+
+REGIONS = (REGION_AUTO, REGION_EU, REGION_GLOBAL)
+
+DEFAULT_APP_TYPE = "NANO"
+DEFAULT_UNIT = UNIT_KG
+DEFAULT_SCAN_MINUTES = 15
+MIN_SCAN_MINUTES = 5

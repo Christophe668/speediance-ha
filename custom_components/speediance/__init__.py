@@ -1,0 +1,53 @@
+"""The Speediance integration."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_EMAIL, CONF_PASSWORD, Platform
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+from .api import SpeedianceAuthError, SpeedianceClient, SpeedianceError
+from .const import CONF_APP_TYPE, CONF_REGION, DEFAULT_APP_TYPE, REGION_AUTO
+
+PLATFORMS: list[Platform] = []
+
+
+@dataclass
+class SpeedianceRuntimeData:
+    """Runtime data stored on the config entry."""
+
+    client: SpeedianceClient
+
+
+type SpeedianceConfigEntry = ConfigEntry[SpeedianceRuntimeData]
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: SpeedianceConfigEntry) -> bool:
+    """Set up Speediance from a config entry."""
+    client = SpeedianceClient(
+        async_get_clientsession(hass),
+        entry.data[CONF_EMAIL],
+        entry.data[CONF_PASSWORD],
+        region=entry.data.get(CONF_REGION, REGION_AUTO),
+        app_type=entry.options.get(CONF_APP_TYPE, DEFAULT_APP_TYPE),
+        timezone=hass.config.time_zone,
+    )
+    try:
+        await client.login()
+    except SpeedianceAuthError as err:
+        raise ConfigEntryAuthFailed("Invalid Speediance credentials") from err
+    except SpeedianceError as err:
+        raise ConfigEntryNotReady(f"Cannot reach Speediance: {err}") from err
+
+    entry.runtime_data = SpeedianceRuntimeData(client=client)
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: SpeedianceConfigEntry) -> bool:
+    """Unload a config entry."""
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

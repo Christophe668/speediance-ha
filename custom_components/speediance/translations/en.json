@@ -1,0 +1,68 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Speediance account",
+        "description": "Sign in with your Speediance app account.",
+        "data": {
+          "email": "Email",
+          "password": "Password",
+          "region": "Region",
+          "unit": "Weight unit"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate Speediance",
+        "description": "The password for {email} is no longer valid. Enter the current password.",
+        "data": {
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Invalid email or password.",
+      "cannot_connect": "Cannot connect to Speediance.",
+      "unknown": "Unexpected error."
+    },
+    "abort": {
+      "already_configured": "This account is already configured.",
+      "reauth_successful": "Re-authentication successful."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Speediance options",
+        "data": {
+          "scan_minutes": "Update interval (minutes)",
+          "app_type": "Device slot"
+        },
+        "data_description": {
+          "scan_minutes": "Minimum 5 minutes.",
+          "app_type": "Login slot used by the integration. NANO and BIKE do not log you out of the phone app."
+        }
+      }
+    }
+  },
+  "selector": {
+    "region": {
+      "options": {
+        "Auto": "Automatic",
+        "EU": "EU",
+        "Global": "Global"
+      }
+    },
+    "unit": {
+      "options": {
+        "kg": "kg",
+        "lb": "lb"
+      }
+    },
+    "app_type": {
+      "options": {
+        "NANO": "NANO",
+        "BIKE": "BIKE"
+      }
+    }
+  }
+}
