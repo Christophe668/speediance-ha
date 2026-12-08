@@ -107,7 +107,7 @@ async def test_no_workout_list_in_attributes(hass, mock_client, entry):
             assert not (isinstance(value, list | tuple) and len(value) > 20)
 
 
-async def test_workouts_keep_polling_with_all_entities_disabled(
+async def test_workouts_polls_with_all_entities_disabled(
     hass, mock_client, entry
 ):
     reg = er.async_get(hass)
@@ -117,3 +117,17 @@ async def test_workouts_keep_polling_with_all_entities_disabled(
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
     assert entry.runtime_data.workouts._listeners
+
+
+async def test_no_workouts_is_unknown_not_unavailable(hass, mock_client, entry):
+    await setup(hass, entry)
+    for key in ("last_workout", "last_workout_time", "days_since_last_workout"):
+        assert state_of(hass, entry, key).state == "unknown"
+
+
+async def test_health_field_present_but_empty_is_unknown(hass, mock_client, entry):
+    mock_client.fetch_muscle_fatigue.return_value = []
+    mock_client.fetch_strength_score.return_value = {}
+    await setup(hass, entry)
+    assert state_of(hass, entry, "most_fatigued_muscle").state == "unknown"
+    assert state_of(hass, entry, "strength_score").state == "unknown"

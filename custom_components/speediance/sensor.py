@@ -45,6 +45,7 @@ class SpeedianceSensorDescription(SensorEntityDescription):
     value_fn: Callable[[Any, str], Any]
     attrs_fn: Callable[[Any, str], dict[str, Any]] | None = None
     health: bool = False
+    field: str | None = None  # HealthData field that must be non-None
 
 
 def _last_workout_attrs(data: WorkoutsData, unit: str) -> dict[str, Any]:
@@ -174,6 +175,7 @@ SENSORS: tuple[SpeedianceSensorDescription, ...] = (
         native_unit_of_measurement="TRIMP",
         state_class=SensorStateClass.MEASUREMENT,
         health=True,
+        field="training_load",
         value_fn=_value_from(
             lambda d: _num((d.training_load or {}).get("trainingLoadValue"))
         ),
@@ -184,6 +186,7 @@ SENSORS: tuple[SpeedianceSensorDescription, ...] = (
         translation_key="physical_condition",
         state_class=SensorStateClass.MEASUREMENT,
         health=True,
+        field="condition",
         value_fn=_value_from(
             lambda d: _num(
                 ((d.condition or {}).get("physicalConditionResp") or {}).get(
@@ -198,6 +201,7 @@ SENSORS: tuple[SpeedianceSensorDescription, ...] = (
         translation_key="strength_score",
         state_class=SensorStateClass.MEASUREMENT,
         health=True,
+        field="strength",
         value_fn=_value_from(lambda d: _num((d.strength or {}).get("totalScore"))),
         attrs_fn=_strength_attrs,
     ),
@@ -205,6 +209,7 @@ SENSORS: tuple[SpeedianceSensorDescription, ...] = (
         key="most_fatigued_muscle",
         translation_key="most_fatigued_muscle",
         health=True,
+        field="muscle_fatigue",
         value_fn=_most_fatigued,
         attrs_fn=_muscle_attrs,
     ),
@@ -252,7 +257,10 @@ class SpeedianceSensor(SpeedianceEntity, SensorEntity):
     @property
     def available(self) -> bool:
         data = self.coordinator.data
-        return super().available and data is not None and self.native_value is not None
+        if not super().available or data is None:
+            return False
+        field = self.entity_description.field
+        return field is None or getattr(data, field) is not None
 
     @property
     def native_value(self) -> str | int | float | datetime | None:
