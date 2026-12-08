@@ -6,6 +6,7 @@ import asyncio
 import logging
 
 import pytest
+from aioresponses import CallbackResult
 
 from custom_components.speediance.api import (
     SpeedianceApiError,
@@ -162,9 +163,21 @@ async def test_login_non_dict_data_raises_auth_error(mock_api, client, data):
 
 async def test_concurrent_expiry_relogs_once(mock_api, client):
     add_login(mock_api, repeat=5)
-    for _ in range(3):
-        mock_api.get(url_re(GLOBAL, PATH), payload={"code": 91})
-    mock_api.get(url_re(GLOBAL, PATH), payload=ok([1]), repeat=True)
+    await client.login()
+    arrived = 0
+    barrier = asyncio.Event()
+
+    async def respond(url, **kwargs):
+        nonlocal arrived
+        if arrived < 3:  # first round: all three in flight, all expired
+            arrived += 1
+            if arrived == 3:
+                barrier.set()
+            await barrier.wait()
+            return CallbackResult(payload={"code": 91, "message": "exp"})
+        return CallbackResult(payload=ok([1]))
+
+    mock_api.get(url_re(GLOBAL, PATH), callback=respond, repeat=True)
     results = await asyncio.gather(*(client.request("GET", PATH) for _ in range(3)))
     assert results == [[1], [1], [1]]
     assert len(login_posts(mock_api)[0][1]) == 2  # initial + ONE re-login
