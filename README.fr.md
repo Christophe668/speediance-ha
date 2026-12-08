@@ -1,0 +1,128 @@
+# Speediance Gym Monster pour Home Assistant
+
+[English version](README.md)
+
+Une intégration personnalisée Home Assistant qui lit l'historique de vos séances et vos indicateurs de santé depuis le cloud Speediance, et les expose sous forme de capteurs, de deux services en lecture seule et d'un évènement « séance terminée ». Testée avec une **Gym Monster 3**.
+
+> **Attention : intégration non officielle.** Elle repose sur l'API de l'application mobile Speediance, obtenue par rétro-ingénierie, non documentée et non supportée par Speediance. Elle peut cesser de fonctionner à tout moment, et son usage peut être contraire aux conditions d'utilisation de Speediance. Utilisez-la uniquement avec votre propre compte, à vos risques.
+
+## Installation
+
+### HACS (dépôt personnalisé)
+
+1. Dans HACS, ouvrez le menu puis **Dépôts personnalisés**.
+2. Ajoutez `https://github.com/Christophe668/speediance-ha` avec la catégorie **Intégration**.
+3. Installez **Speediance Gym Monster** puis redémarrez Home Assistant.
+
+### Manuelle
+
+Copiez `custom_components/speediance` dans le dossier `custom_components` de votre configuration Home Assistant, puis redémarrez.
+
+Nécessite Home Assistant 2026.10.0 ou plus récent.
+
+## Configuration
+
+Allez dans **Paramètres > Appareils et services > Ajouter une intégration > Speediance** et renseignez :
+
+- **E-mail et mot de passe** de votre compte Speediance. Si votre compte a été créé via Google ou Apple, définissez d'abord un mot de passe dans l'application Speediance.
+- **Région** : `Auto` (essaie EU puis Global), `EU` ou `Global`.
+- **Unité** : `kg` ou `lb`. C'est uniquement une étiquette : aucune conversion n'est faite. Choisissez l'unité affichée par votre application Speediance pour que les volumes correspondent.
+
+### Emplacements de session (important)
+
+Speediance n'autorise qu'une session active par type de client : se connecter avec un type déconnecte celui qui l'utilisait. L'intégration utilise donc par défaut l'emplacement **NANO** (ou **BIKE**), jamais **SOFTWARE** (application sur téléphone) ni **HARDWARE** (la machine), de sorte que votre téléphone et votre Gym Monster restent connectés.
+
+Si vous possédez un Speediance Nano ou Bike qui utilise l'emplacement NANO, ouvrez les **Options** de l'intégration et choisissez `BIKE` à la place (ou l'inverse). L'enregistrement des options recharge l'intégration.
+
+Si un autre client reprend sans cesse l'emplacement, après trois conflits consécutifs l'actualisation est suspendue et un problème de réparation **session_conflict** apparaît. Pour le résoudre : choisissez l'autre emplacement dans les options (ou déconnectez l'autre client) puis rechargez l'intégration. Le problème disparaît dès qu'une actualisation réussit.
+
+### Fréquence d'actualisation
+
+- Séances : toutes les 15 minutes par défaut (réglable dans les options, minimum 5). Les 35 derniers jours sont récupérés.
+- Santé (charge d'entraînement, condition physique, fatigue musculaire, force) : toutes les 60 minutes.
+
+## Entités
+
+| Entité | Signification |
+| --- | --- |
+| Last workout | Titre de la dernière séance ; attributs : start, duration_min, volume, unit, calories, training_id |
+| Last workout time | Horodatage de la dernière séance |
+| Days since last workout | Nombre de jours depuis la dernière séance |
+| Workouts this week | Séances effectuées cette semaine |
+| Volume 7 days | Volume total soulevé sur 7 jours, en kg ou lb selon votre réglage |
+| Training time 7 days | Minutes d'entraînement sur 7 jours |
+| Calories 7 days | Calories dépensées sur 7 jours (kcal) |
+| Training load today | Charge d'entraînement du jour (TRIMP) ; attributs : recommend_min, recommend_max |
+| Physical condition | Score de condition physique ; attributs : fitness, fatigue, status |
+| Strength score | Score de force global ; attributs : score et 1RM par zone (chest, legs, back, shoulder), weak_side, imbalance |
+| Most fatigued muscle group | Groupe musculaire le plus fatigué ; attributs : fatigue par groupe |
+
+Les capteurs de santé deviennent indisponibles quand leurs données ne peuvent pas être récupérées ou sont vides, plutôt que d'afficher une valeur trompeuse.
+
+## Services
+
+Les deux services renvoient des données (utilisez « variable de réponse » dans les scripts, ou Outils de développement > Actions). `config_entry_id` est facultatif quand un seul compte est configuré.
+
+### `speediance.get_workouts`
+
+```yaml
+action: speediance.get_workouts
+data:
+  days: 14        # 1 à 90, 14 par défaut
+  details: true   # facultatif, false par défaut
+response_variable: result
+```
+
+Renvoie `unit` et `workouts` (training_id, title, kind, start, duration_s, calories, volume, raw_type). Avec `details: true`, chaque séance reçoit aussi un objet `detail`, mais seulement pour les **10 premières** séances (une requête par séance, espacées pour ménager l'API). Au-delà, `detail` vaut `null` et la réponse contient `details_truncated: true`. Les longues séries numériques sont compactées en `{n, min, max, avg}`.
+
+### `speediance.get_workout`
+
+```yaml
+action: speediance.get_workout
+data:
+  training_id: 123456
+response_variable: result
+```
+
+Renvoie `unit`, `workout` et le `detail` complet d'une séance.
+
+## Évènement : `speediance_workout_completed`
+
+Déclenché pour chaque nouvelle séance détectée lors de l'actualisation (pas pour l'historique existant au premier démarrage).
+
+| Champ | Description |
+| --- | --- |
+| `training_id` | Identifiant de la séance |
+| `title` | Titre de la séance |
+| `start` | Heure de début locale (ISO) |
+| `duration_min` | Durée en minutes |
+| `volume` | Volume total (dans l'unité configurée) |
+| `calories` | Calories dépensées |
+| `unit` | `kg` ou `lb` |
+
+```yaml
+automation:
+  - alias: "Séance terminée"
+    triggers:
+      - trigger: event
+        event_type: speediance_workout_completed
+    actions:
+      - action: notify.notify
+        data:
+          message: >-
+            {{ trigger.event.data.title }} : {{ trigger.event.data.duration_min }} min,
+            {{ trigger.event.data.volume }} {{ trigger.event.data.unit }},
+            {{ trigger.event.data.calories }} kcal
+```
+
+## Diagnostics
+
+Téléchargez les diagnostics depuis la page de l'intégration lorsque vous signalez un problème. L'e-mail, le mot de passe, les jetons et les identifiants utilisateur sont masqués. Ils incluent la région, l'emplacement de session, le nombre de conflits, l'état des coordinateurs, le nombre de séances et les champs de santé manquants.
+
+## Crédits
+
+Réalisée avec l'aide des notes d'API de [labatt/speediance-api](https://github.com/labatt/speediance-api), [stozo04/speediance-cli](https://github.com/stozo04/speediance-cli) et [xLuisx01x/ha-speediance](https://github.com/xLuisx01x/ha-speediance), tous sous licence MIT. Sans affiliation avec Speediance.
+
+## Licence
+
+MIT, voir [LICENSE](LICENSE).
