@@ -2,16 +2,14 @@
 name = "speediance-ha"
 version = "0.1.0"
 description = "Home Assistant integration for Speediance (Gym Monster)"
-requires-python = ">=3.13"
+requires-python = ">=3.14.2"
 dependencies = ["aiohttp"]
 
 [dependency-groups]
 dev = [
-    "pytest",
-    "pytest-asyncio",
+    # Latest release on PyPI; pins homeassistant==2026.10.4 (no release yet for 2026.12.x)
+    "pytest-homeassistant-custom-component==0.13.375",
     "aioresponses",
-    # aioresponses 0.7.9 breaks on aiohttp >= 3.13 (ClientResponse stream_writer)
-    "aiohttp<3.13",
 ]
 
 [tool.pytest.ini_options]

@@ -6,7 +6,10 @@ import re
 
 import aiohttp
 import pytest
+from unittest.mock import Mock
+
 from aioresponses import aioresponses
+from aioresponses import core as aioresponses_core
 
 from custom_components.speediance.api import SpeedianceClient
 
@@ -45,6 +48,19 @@ def calls(m: aioresponses, method: str, url_part: str):
         for key, reqs in m.requests.items()
         if key[0] == method and url_part in str(key[1])
     ]
+
+
+class _CompatClientResponse(aioresponses_core.ClientResponse):
+    """aioresponses 0.7.9 predates aiohttp >= 3.13's required ``stream_writer``."""
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("stream_writer", Mock(output_size=0))
+        super().__init__(*args, **kwargs)
+
+
+@pytest.fixture(autouse=True)
+def _aioresponses_compat(monkeypatch):
+    monkeypatch.setattr(aioresponses_core, "ClientResponse", _CompatClientResponse)
 
 
 @pytest.fixture
