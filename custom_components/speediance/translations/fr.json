@@ -65,5 +65,11 @@
         "BIKE": "BIKE"
       }
     }
+  },
+  "issues": {
+    "session_conflict": {
+      "title": "Emplacement de session Speediance utilisé par un autre client",
+      "description": "Le cloud Speediance a refusé trois fois de suite la session de l'intégration, car une autre application ou un autre client est connecté sur le même emplacement d'appareil (NANO ou BIKE). Les mises à jour sont suspendues. Ouvrez les options de l'intégration Speediance, choisissez l'autre emplacement d'appareil et enregistrez (l'intégration se recharge automatiquement), ou rechargez l'intégration une fois l'autre client déconnecté."
+    }
   }
 }

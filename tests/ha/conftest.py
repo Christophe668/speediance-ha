@@ -28,6 +28,11 @@ def make_client(region: str = "EU") -> AsyncMock:
     client = AsyncMock()
     client.region = region
     client.user_id = USER_ID
+    client.fetch_workouts.return_value = []
+    client.fetch_training_load.return_value = []
+    client.fetch_physical_condition.return_value = None
+    client.fetch_muscle_fatigue.return_value = []
+    client.fetch_strength_score.return_value = None
     return client
 
 

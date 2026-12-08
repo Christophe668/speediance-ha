@@ -12,6 +12,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import SpeedianceAuthError, SpeedianceClient, SpeedianceError
 from .const import CONF_APP_TYPE, CONF_REGION, DEFAULT_APP_TYPE, REGION_AUTO
+from .coordinator import HealthCoordinator, WorkoutsCoordinator, delete_conflict_issue
 
 PLATFORMS: list[Platform] = []
 
@@ -21,6 +22,9 @@ class SpeedianceRuntimeData:
     """Runtime data stored on the config entry."""
 
     client: SpeedianceClient
+    workouts: WorkoutsCoordinator
+    health: HealthCoordinator
+    conflicts: int = 0
 
 
 type SpeedianceConfigEntry = ConfigEntry[SpeedianceRuntimeData]
@@ -43,7 +47,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: SpeedianceConfigEntry) -
     except SpeedianceError as err:
         raise ConfigEntryNotReady(f"Cannot reach Speediance: {err}") from err
 
-    entry.runtime_data = SpeedianceRuntimeData(client=client)
+    # A (re)load is the user's way out of a session conflict: start clean.
+    delete_conflict_issue(hass)
+    entry.runtime_data = SpeedianceRuntimeData(
+        client=client,
+        workouts=WorkoutsCoordinator(hass, entry),
+        health=HealthCoordinator(hass, entry),
+    )
+    await entry.runtime_data.workouts.async_config_entry_first_refresh()
+    await entry.runtime_data.health.async_config_entry_first_refresh()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
