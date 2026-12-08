@@ -114,3 +114,14 @@ async def test_options_flow_scan_minutes_min_5(hass, mock_client, entry):
         await hass.config_entries.options.async_configure(
             result["flow_id"], {CONF_SCAN_MINUTES: 3, CONF_APP_TYPE: "NANO"}
         )
+
+
+async def test_reauth_flow_different_account_aborts(hass, mock_client, entry):
+    result = await entry.start_reauth_flow(hass)
+    mock_client.user_id = "999"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_PASSWORD: "other-pw"}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "unique_id_mismatch"
+    assert entry.data[CONF_PASSWORD] == PASSWORD

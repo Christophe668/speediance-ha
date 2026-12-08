@@ -9,6 +9,7 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant.config_entries import (
+    ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlowWithReload,
@@ -141,6 +142,8 @@ class SpeedianceConfigFlow(ConfigFlow, domain=DOMAIN):
                 entry.options.get(CONF_APP_TYPE, DEFAULT_APP_TYPE),
             )
             if client is not None:
+                await self.async_set_unique_id(client.user_id)
+                self._abort_if_unique_id_mismatch()
                 return self.async_update_reload_and_abort(
                     entry,
                     data_updates={CONF_PASSWORD: user_input[CONF_PASSWORD]},
@@ -156,7 +159,7 @@ class SpeedianceConfigFlow(ConfigFlow, domain=DOMAIN):
 
     @staticmethod
     @callback
-    def async_get_options_flow(config_entry) -> SpeedianceOptionsFlow:
+    def async_get_options_flow(config_entry: ConfigEntry) -> SpeedianceOptionsFlow:
         """Return the options flow."""
         return SpeedianceOptionsFlow()
 
@@ -182,7 +185,7 @@ class SpeedianceOptionsFlow(OptionsFlowWithReload):
                 ): vol.All(
                     NumberSelector(
                         NumberSelectorConfig(
-                            min=1, max=1440, step=1, mode=NumberSelectorMode.BOX
+                            min=MIN_SCAN_MINUTES, max=1440, step=1, mode=NumberSelectorMode.BOX
                         )
                     ),
                     vol.Coerce(int),

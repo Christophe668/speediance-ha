@@ -26,7 +26,8 @@
     },
     "abort": {
       "already_configured": "This account is already configured.",
-      "reauth_successful": "Re-authentication successful."
+      "reauth_successful": "Re-authentication successful.",
+      "unique_id_mismatch": "This password belongs to a different Speediance account."
     }
   },
   "options": {
