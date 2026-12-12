@@ -32,6 +32,8 @@ CONF_REGION = "region"
 CONF_UNIT = "unit"
 CONF_APP_TYPE = "app_type"
 CONF_SCAN_MINUTES = "scan_minutes"
+CONF_OPENGYM_URL = "opengym_url"
+CONF_OPENGYM_TOKEN = "opengym_token"
 
 UNIT_KG = "kg"
 UNIT_LB = "lb"
@@ -44,6 +46,18 @@ DEFAULT_UNIT = UNIT_KG
 DEFAULT_SCAN_MINUTES = 15
 MIN_SCAN_MINUTES = 5
 
-# trainingPartId2 -> muscle group name. Mapping not yet known; unknown ids are
-# reported as their id.
-MUSCLE_GROUPS: dict[int, str] = {}
+# trainingPartId2 -> muscle group key (translated in strings.json). Ids from
+# the Speediance exercise library, as also used by
+# github.com/labatt/speediance-smartgym-workout-manager. Unmapped ids are
+# reported by their number.
+MUSCLE_GROUPS: dict[int, str] = {
+    11: "chest",
+    12: "shoulders",
+    13: "back",
+    14: "glutes",
+    15: "legs",
+    16: "arms",
+    17: "core",
+    18: "full_body",
+}
+MUSCLE_OTHER = "other"

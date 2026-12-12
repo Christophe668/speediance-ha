@@ -1,4 +1,4 @@
-"""Read-only services for Speediance."""
+"""Services for Speediance: read-only queries and the openGym export."""
 
 from __future__ import annotations
 
@@ -21,16 +21,19 @@ from .api import SpeedianceApiError, SpeedianceError, SpeedianceSessionTakenErro
 from .const import CONF_UNIT, DEFAULT_UNIT, DOMAIN
 from .coordinator import MAX_CONFLICTS, record_conflict
 from .models import Workout
+from .opengym import OpenGymError, async_export_workout, is_configured
 
 if TYPE_CHECKING:
     from . import SpeedianceConfigEntry
 
 SERVICE_GET_WORKOUTS = "get_workouts"
 SERVICE_GET_WORKOUT = "get_workout"
+SERVICE_EXPORT_TO_OPENGYM = "export_to_opengym"
 ATTR_CONFIG_ENTRY_ID = "config_entry_id"
 ATTR_DAYS = "days"
 ATTR_DETAILS = "details"
 ATTR_TRAINING_ID = "training_id"
+ATTR_DRY_RUN = "dry_run"
 
 DEFAULT_DAYS = 14
 MAX_DAYS = 90
@@ -52,6 +55,13 @@ GET_WORKOUT_SCHEMA = vol.Schema(
     {
         vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
         vol.Required(ATTR_TRAINING_ID): vol.All(vol.Coerce(int), vol.Range(min=0)),
+    }
+)
+EXPORT_TO_OPENGYM_SCHEMA = vol.Schema(
+    {
+        vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
+        vol.Optional(ATTR_TRAINING_ID): vol.All(vol.Coerce(int), vol.Range(min=0)),
+        vol.Optional(ATTR_DRY_RUN, default=False): cv.boolean,
     }
 )
 
@@ -204,8 +214,46 @@ async def _async_get_workout(call: ServiceCall) -> ServiceResponse:
     }
 
 
+async def _async_export_to_opengym(call: ServiceCall) -> ServiceResponse:
+    entry = _resolve_entry(call.hass, call.data.get(ATTR_CONFIG_ENTRY_ID))
+    if not is_configured(entry):
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="opengym_not_configured"
+        )
+    _check_not_paused(entry)
+    data = entry.runtime_data.workouts.data
+    workouts = data.workouts if data else []
+    training_id = call.data.get(ATTR_TRAINING_ID)
+    if training_id is None:
+        workout = workouts[0] if workouts else None
+        if workout is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="no_workout"
+            )
+    else:
+        workout = next((w for w in workouts if w.training_id == training_id), None)
+        if workout is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="workout_not_found",
+                translation_placeholders={"training_id": str(training_id)},
+            )
+    try:
+        return await async_export_workout(
+            call.hass, entry, workout, dry_run=call.data[ATTR_DRY_RUN]
+        )
+    except OpenGymError as err:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="opengym_failed",
+            translation_placeholders={"error": str(err)},
+        ) from err
+    except SpeedianceError as err:
+        raise _request_failed(call.hass, entry, err) from err
+
+
 def async_register_services(hass: HomeAssistant) -> None:
-    """Register the read-only services (once, from async_setup)."""
+    """Register the services (once, from async_setup)."""
     hass.services.async_register(
         DOMAIN,
         SERVICE_GET_WORKOUTS,
@@ -219,4 +267,11 @@ def async_register_services(hass: HomeAssistant) -> None:
         _async_get_workout,
         schema=GET_WORKOUT_SCHEMA,
         supports_response=SupportsResponse.ONLY,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_EXPORT_TO_OPENGYM,
+        _async_export_to_opengym,
+        schema=EXPORT_TO_OPENGYM_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
     )

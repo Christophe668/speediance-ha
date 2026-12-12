@@ -14,12 +14,12 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import UnitOfMass, UnitOfTime
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from . import SpeedianceConfigEntry
-from .const import CONF_UNIT, DEFAULT_UNIT, MUSCLE_GROUPS, UNIT_LB
+from .const import CONF_UNIT, DEFAULT_UNIT, MUSCLE_GROUPS, MUSCLE_OTHER, UNIT_LB
 from .coordinator import HealthData, WorkoutsData
 from .entity import SpeedianceEntity
 
@@ -101,7 +101,8 @@ def _most_fatigued(data: HealthData, _unit: str) -> str | None:
     rows = _muscle_rows(data)
     if not rows:
         return None
-    return _muscle_name(max(rows, key=lambda r: r["fatigue"]).get("trainingPartId2"))
+    part_id = max(rows, key=lambda r: r["fatigue"]).get("trainingPartId2")
+    return MUSCLE_GROUPS.get(part_id, MUSCLE_OTHER)
 
 
 def _muscle_attrs(data: HealthData, _unit: str) -> dict[str, Any]:
@@ -209,6 +210,8 @@ SENSORS: tuple[SpeedianceSensorDescription, ...] = (
     SpeedianceSensorDescription(
         key="most_fatigued_muscle",
         translation_key="most_fatigued_muscle",
+        device_class=SensorDeviceClass.ENUM,
+        options=[*MUSCLE_GROUPS.values(), MUSCLE_OTHER],
         health=True,
         field="muscle_fatigue",
         value_fn=_most_fatigued,
@@ -232,6 +235,30 @@ async def async_setup_entry(
         )
         for desc in SENSORS
     )
+
+    # One fatigue sensor per muscle group, created as the API reports them.
+    known: set[Any] = set()
+
+    @callback
+    def _add_new_muscles() -> None:
+        data = runtime.health.data
+        if data is None:
+            return
+        new = [
+            r.get("trainingPartId2")
+            for r in _muscle_rows(data)
+            if r.get("trainingPartId2") is not None
+            and r.get("trainingPartId2") not in known
+        ]
+        if not new:
+            return
+        known.update(new)
+        async_add_entities(
+            SpeedianceMuscleSensor(runtime.health, user_id, part_id) for part_id in new
+        )
+
+    _add_new_muscles()
+    entry.async_on_unload(runtime.health.async_add_listener(_add_new_muscles))
 
 
 class SpeedianceSensor(SpeedianceEntity, SensorEntity):
@@ -277,3 +304,45 @@ class SpeedianceSensor(SpeedianceEntity, SensorEntity):
         if data is None or fn is None:
             return None
         return fn(data, self._unit)
+
+
+class SpeedianceMuscleSensor(SpeedianceEntity, SensorEntity):
+    """Fatigue level of one muscle group."""
+
+    _attr_translation_key = "muscle_fatigue"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, coordinator, user_id: str, part_id: Any) -> None:
+        super().__init__(coordinator, user_id)
+        self._part_id = part_id
+        self._attr_unique_id = f"{user_id}_muscle_{part_id}"
+        if part_id in MUSCLE_GROUPS:
+            self._attr_translation_key = f"muscle_{MUSCLE_GROUPS[part_id]}"
+        else:
+            self._attr_translation_placeholders = {"muscle": str(part_id)}
+
+    def _row(self) -> dict | None:
+        data = self.coordinator.data
+        if data is None:
+            return None
+        for r in _muscle_rows(data):
+            if r.get("trainingPartId2") == self._part_id:
+                return r
+        return None
+
+    @property
+    def available(self) -> bool:
+        data = self.coordinator.data
+        return (
+            super().available and data is not None and data.muscle_fatigue is not None
+        )
+
+    @property
+    def native_value(self) -> float | int | None:
+        row = self._row()
+        return row["fatigue"] if row else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        row = self._row() or {}
+        return {"part_id": self._part_id, "load_status": row.get("muscleLoadStatus")}

@@ -36,11 +36,15 @@
         "title": "Options Speediance",
         "data": {
           "scan_minutes": "Intervalle de mise à jour (minutes)",
-          "app_type": "Emplacement d'appareil"
+          "app_type": "Emplacement d'appareil",
+          "opengym_url": "Adresse openGym",
+          "opengym_token": "Jeton d'API openGym"
         },
         "data_description": {
           "scan_minutes": "Minimum 5 minutes.",
-          "app_type": "Emplacement de connexion utilisé par l'intégration. NANO et BIKE ne vous déconnectent pas de l'application mobile."
+          "app_type": "Emplacement de connexion utilisé par l'intégration. NANO et BIKE ne vous déconnectent pas de l'application mobile.",
+          "opengym_url": "Facultatif. Adresse de votre serveur openGym, par exemple http://nas:8090. Chaque nouvelle séance y est alors envoyée. Son point d'accès MCP doit être activé.",
+          "opengym_token": "Jeton (ogt_…) créé dans openGym sous Réglages → Intégrations → Jetons d'API, avec Séances sur « Modifier directement »."
         }
       }
     }
@@ -105,7 +109,45 @@
         "name": "Score de force"
       },
       "most_fatigued_muscle": {
-        "name": "Groupe musculaire le plus fatigué"
+        "name": "Groupe musculaire le plus fatigué",
+        "state": {
+          "chest": "Pectoraux",
+          "shoulders": "Épaules",
+          "back": "Dos",
+          "glutes": "Fessiers",
+          "legs": "Jambes",
+          "arms": "Bras",
+          "core": "Abdos",
+          "full_body": "Corps entier",
+          "other": "Autre"
+        }
+      },
+      "muscle_fatigue": {
+        "name": "Fatigue muscle {muscle}"
+      },
+      "muscle_chest": {
+        "name": "Fatigue pectoraux"
+      },
+      "muscle_shoulders": {
+        "name": "Fatigue épaules"
+      },
+      "muscle_back": {
+        "name": "Fatigue dos"
+      },
+      "muscle_glutes": {
+        "name": "Fatigue fessiers"
+      },
+      "muscle_legs": {
+        "name": "Fatigue jambes"
+      },
+      "muscle_arms": {
+        "name": "Fatigue bras"
+      },
+      "muscle_core": {
+        "name": "Fatigue abdos"
+      },
+      "muscle_full_body": {
+        "name": "Fatigue corps entier"
       }
     }
   },
@@ -141,6 +183,24 @@
           "description": "Identifiant de la séance (voir get_workouts)."
         }
       }
+    },
+    "export_to_opengym": {
+      "name": "Exporter vers openGym",
+      "description": "Envoie une séance vers openGym. Envoyer deux fois la même séance ne crée pas de doublon.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Compte",
+          "description": "Compte Speediance ; facultatif s'il n'y en a qu'un."
+        },
+        "training_id": {
+          "name": "ID de séance",
+          "description": "Séance à exporter (voir get_workouts). Par défaut, la dernière."
+        },
+        "dry_run": {
+          "name": "Aperçu seulement",
+          "description": "Renvoie ce qu'openGym enregistrerait, sans rien sauvegarder."
+        }
+      }
     }
   },
   "exceptions": {
@@ -161,6 +221,15 @@
     },
     "workout_not_found": {
       "message": "Aucune séance Speediance trouvée avec l'identifiant {training_id}."
+    },
+    "opengym_not_configured": {
+      "message": "openGym n'est pas configuré : renseignez son adresse et son jeton dans les options Speediance."
+    },
+    "opengym_failed": {
+      "message": "L'export vers openGym a échoué : {error}"
+    },
+    "no_workout": {
+      "message": "Aucune séance Speediance à exporter."
     }
   }
 }

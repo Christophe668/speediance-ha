@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 import voluptuous as vol
-
 from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
@@ -24,12 +23,17 @@ from homeassistant.helpers.selector import (
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
 )
 
 from .api import SpeedianceAuthError, SpeedianceClient, SpeedianceError
 from .const import (
     APP_TYPES,
     CONF_APP_TYPE,
+    CONF_OPENGYM_TOKEN,
+    CONF_OPENGYM_URL,
     CONF_REGION,
     CONF_SCAN_MINUTES,
     CONF_UNIT,
@@ -79,7 +83,7 @@ class SpeedianceConfigFlow(ConfigFlow, domain=DOMAIN):
             return None, "invalid_auth"
         except SpeedianceError:
             return None, "cannot_connect"
-        except Exception:  # noqa: BLE001
+        except Exception:
             _LOGGER.exception("Unexpected error during Speediance login")
             return None, "unknown"
         return client, None
@@ -165,19 +169,24 @@ class SpeedianceConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class SpeedianceOptionsFlow(OptionsFlowWithReload):
-    """Options: polling interval and device slot."""
+    """Options: polling interval, device slot and openGym export."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Manage the options."""
         if user_input is not None:
-            return self.async_create_entry(
-                data={
-                    CONF_SCAN_MINUTES: int(user_input[CONF_SCAN_MINUTES]),
-                    CONF_APP_TYPE: user_input[CONF_APP_TYPE],
-                }
-            )
+            data: dict[str, Any] = {
+                CONF_SCAN_MINUTES: int(user_input[CONF_SCAN_MINUTES]),
+                CONF_APP_TYPE: user_input[CONF_APP_TYPE],
+            }
+            # Both or neither: a URL without a token (or the reverse) exports nothing.
+            url = (user_input.get(CONF_OPENGYM_URL) or "").strip().rstrip("/")
+            token = (user_input.get(CONF_OPENGYM_TOKEN) or "").strip()
+            if url and token:
+                data[CONF_OPENGYM_URL] = url
+                data[CONF_OPENGYM_TOKEN] = token
+            return self.async_create_entry(data=data)
         schema = vol.Schema(
             {
                 vol.Required(
@@ -193,6 +202,12 @@ class SpeedianceOptionsFlow(OptionsFlowWithReload):
                 ),
                 vol.Required(CONF_APP_TYPE, default=DEFAULT_APP_TYPE): _select(
                     APP_TYPES, CONF_APP_TYPE
+                ),
+                vol.Optional(CONF_OPENGYM_URL): TextSelector(
+                    TextSelectorConfig(type=TextSelectorType.URL)
+                ),
+                vol.Optional(CONF_OPENGYM_TOKEN): TextSelector(
+                    TextSelectorConfig(type=TextSelectorType.PASSWORD)
                 ),
             }
         )

@@ -36,11 +36,15 @@
         "title": "Speediance options",
         "data": {
           "scan_minutes": "Update interval (minutes)",
-          "app_type": "Device slot"
+          "app_type": "Device slot",
+          "opengym_url": "openGym address",
+          "opengym_token": "openGym API token"
         },
         "data_description": {
           "scan_minutes": "Minimum 5 minutes.",
-          "app_type": "Login slot used by the integration. NANO and BIKE do not log you out of the phone app."
+          "app_type": "Login slot used by the integration. NANO and BIKE do not log you out of the phone app.",
+          "opengym_url": "Optional. Address of your openGym server, for example http://nas:8090. Each new workout is then sent to it. Its MCP endpoint must be enabled.",
+          "opengym_token": "Token (ogt_…) made in openGym under Settings → Integrations → API tokens, with Workouts set to Change directly."
         }
       }
     }
@@ -105,7 +109,45 @@
         "name": "Strength score"
       },
       "most_fatigued_muscle": {
-        "name": "Most fatigued muscle group"
+        "name": "Most fatigued muscle group",
+        "state": {
+          "chest": "Chest",
+          "shoulders": "Shoulders",
+          "back": "Back",
+          "glutes": "Glutes",
+          "legs": "Legs",
+          "arms": "Arms",
+          "core": "Core",
+          "full_body": "Full body",
+          "other": "Other"
+        }
+      },
+      "muscle_fatigue": {
+        "name": "Muscle {muscle} fatigue"
+      },
+      "muscle_chest": {
+        "name": "Chest fatigue"
+      },
+      "muscle_shoulders": {
+        "name": "Shoulders fatigue"
+      },
+      "muscle_back": {
+        "name": "Back fatigue"
+      },
+      "muscle_glutes": {
+        "name": "Glutes fatigue"
+      },
+      "muscle_legs": {
+        "name": "Legs fatigue"
+      },
+      "muscle_arms": {
+        "name": "Arms fatigue"
+      },
+      "muscle_core": {
+        "name": "Core fatigue"
+      },
+      "muscle_full_body": {
+        "name": "Full body fatigue"
       }
     }
   },
@@ -141,6 +183,24 @@
           "description": "Identifier of the workout (see get_workouts)."
         }
       }
+    },
+    "export_to_opengym": {
+      "name": "Export to openGym",
+      "description": "Sends one workout to openGym. Sending the same workout twice does not duplicate it.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Account",
+          "description": "Speediance account; optional when only one is configured."
+        },
+        "training_id": {
+          "name": "Training ID",
+          "description": "Workout to export (see get_workouts). Defaults to the latest one."
+        },
+        "dry_run": {
+          "name": "Preview only",
+          "description": "Return what openGym would log without saving anything."
+        }
+      }
     }
   },
   "exceptions": {
@@ -161,6 +221,15 @@
     },
     "workout_not_found": {
       "message": "No Speediance workout found with id {training_id}."
+    },
+    "opengym_not_configured": {
+      "message": "openGym is not configured: set its address and token in the Speediance options."
+    },
+    "opengym_failed": {
+      "message": "openGym export failed: {error}"
+    },
+    "no_workout": {
+      "message": "No Speediance workout to export."
     }
   }
 }

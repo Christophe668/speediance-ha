@@ -30,8 +30,8 @@ STRENGTH = {
     "legs": {"score": 40, "oneRepMax": 100.0, "actionName": "Squat"},
 }
 FATIGUE = [
-    {"trainingPartId2": 1, "fatigue": 20, "muscleLoadStatus": 0},
-    {"trainingPartId2": 5, "fatigue": 80, "muscleLoadStatus": 2},
+    {"trainingPartId2": 11, "fatigue": 1, "muscleLoadStatus": 0},
+    {"trainingPartId2": 17, "fatigue": 3, "muscleLoadStatus": 2},
 ]
 LOAD = {
     "dateStr": dt_util.now().date().isoformat(),
@@ -72,8 +72,8 @@ async def test_sensors_created_with_device(hass, mock_client, entry):
     assert state_of(hass, entry, "strength_score").state == "55"
     assert state_of(hass, entry, "strength_score").attributes["chest_score"] == 60
     fat = state_of(hass, entry, "most_fatigued_muscle")
-    assert fat.state == "5"
-    assert fat.attributes["1"] == 20
+    assert fat.state == "core"
+    assert fat.attributes["chest"] == 1
 
 
 async def test_volume_unit_is_configured_unit_not_converted(hass, mock_client, entry):
@@ -140,3 +140,47 @@ async def test_last_workout_start_attribute_is_local_iso(hass, mock_client, entr
     assert state_of(hass, entry, "last_workout").attributes["start"] == (
         dt_util.as_local(w.start).isoformat()
     )
+
+
+async def test_one_fatigue_sensor_per_muscle(hass, mock_client, entry):
+    fill_health(mock_client)
+    await setup(hass, entry)
+    chest = state_of(hass, entry, "muscle_11")
+    assert chest.state == "1"
+    assert chest.attributes["load_status"] == 0
+    assert chest.attributes["part_id"] == 11
+    assert chest.attributes["friendly_name"] == "Gym Monster 3 Chest fatigue"
+    assert state_of(hass, entry, "muscle_17").attributes["load_status"] == 2
+
+
+async def test_unmapped_muscle_uses_its_id(hass, mock_client, entry):
+    mock_client.fetch_muscle_fatigue.return_value = [
+        {"trainingPartId2": 99, "fatigue": 2, "muscleLoadStatus": 1}
+    ]
+    await setup(hass, entry)
+    st = state_of(hass, entry, "muscle_99")
+    assert st.attributes["friendly_name"] == "Gym Monster 3 Muscle 99 fatigue"
+    fat = state_of(hass, entry, "most_fatigued_muscle")
+    assert fat.state == "other"
+    assert fat.attributes["99"] == 2
+
+
+async def test_new_muscle_sensor_added_on_refresh(hass, mock_client, entry):
+    fill_health(mock_client)
+    await setup(hass, entry)
+    mock_client.fetch_muscle_fatigue.return_value = [
+        *FATIGUE,
+        {"trainingPartId2": 15, "fatigue": 2, "muscleLoadStatus": 1},
+    ]
+    await entry.runtime_data.health.async_refresh()
+    await hass.async_block_till_done()
+    assert state_of(hass, entry, "muscle_15").state == "2"
+
+
+async def test_muscle_missing_from_latest_data_is_unknown(hass, mock_client, entry):
+    fill_health(mock_client)
+    await setup(hass, entry)
+    mock_client.fetch_muscle_fatigue.return_value = FATIGUE[:1]
+    await entry.runtime_data.health.async_refresh()
+    await hass.async_block_till_done()
+    assert state_of(hass, entry, "muscle_17").state == "unknown"

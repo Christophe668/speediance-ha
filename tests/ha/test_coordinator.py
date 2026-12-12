@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from unittest.mock import patch
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
@@ -26,6 +27,7 @@ from custom_components.speediance.const import (
 )
 from custom_components.speediance.coordinator import EVENT_WORKOUT_COMPLETED
 from custom_components.speediance.models import Workout
+from custom_components.speediance.opengym import OpenGymError
 
 PAYLOAD_KEYS = {
     "training_id",
@@ -429,3 +431,34 @@ async def test_remove_entry_deletes_store(hass, mock_client, entry):
     await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
     assert await Store(hass, 1, f"{DOMAIN}.{entry.entry_id}").async_load() is None
+
+
+OPENGYM = {"opengym_url": "http://gym.local:8090", "opengym_token": "ogt_x"}
+
+
+async def test_new_workouts_are_exported_to_opengym(hass, mock_client, entry):
+    hass.config_entries.async_update_entry(entry, options=OPENGYM)
+    mock_client.fetch_workouts.return_value = history(1, 2)
+    await setup(hass, entry)
+    with patch(
+        "custom_components.speediance.coordinator.async_export_workout",
+        side_effect=[OpenGymError("down"), {"exported": True}],
+    ) as export:
+        mock_client.fetch_workouts.return_value = history(1, 2, 3, 4)
+        await entry.runtime_data.workouts.async_refresh()
+        await hass.async_block_till_done(wait_background_tasks=True)
+    # One failure does not stop the next workout, nor the poll.
+    assert [c.args[2].training_id for c in export.await_args_list] == [3, 4]
+    assert entry.runtime_data.workouts.last_update_success
+
+
+async def test_no_export_without_opengym_options(hass, mock_client, entry):
+    mock_client.fetch_workouts.return_value = history(1)
+    await setup(hass, entry)
+    with patch(
+        "custom_components.speediance.coordinator.async_export_workout"
+    ) as export:
+        mock_client.fetch_workouts.return_value = history(1, 2)
+        await entry.runtime_data.workouts.async_refresh()
+        await hass.async_block_till_done(wait_background_tasks=True)
+    export.assert_not_called()
