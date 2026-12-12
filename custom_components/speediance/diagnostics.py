@@ -16,8 +16,6 @@ TO_REDACT = {
     "email",
     "password",
     "token",
-    "opengym_token",
-    "opengym_url",
     "app_user_id",
     "user_id",
     "unique_id",

@@ -62,7 +62,7 @@ Health sensors are unavailable when their data could not be fetched. A value tha
 
 ## Services
 
-These services return data (use "response variable" in scripts, or Developer tools > Actions). `config_entry_id` is optional when only one account is configured.
+Both services return data (use "response variable" in scripts, or Developer tools > Actions). `config_entry_id` is optional when only one account is configured.
 
 ### `speediance.get_workouts`
 
@@ -86,31 +86,6 @@ response_variable: result
 ```
 
 Returns `unit`, `workout` and the full `detail` of one workout.
-
-## Export to openGym
-
-Optional. Workouts can be copied to a self-hosted [openGym](https://github.com/DuarteSantos8/openGym) server, exercise by exercise and set by set.
-
-1. On the openGym server, enable its MCP endpoint (`COMPOSE_PROFILES=mcp` and `MCP=on` in `.env`, then `docker compose up -d`). Give the `mcp` container the same `TZ` as Home Assistant, otherwise start times shift and a workout exported right after it ends can be refused as "in the future".
-2. In openGym, **Settings → Integrations → API tokens**: create a token with **Workouts** set to **Change directly**.
-3. In the Speediance integration options, fill in the openGym address and the token.
-
-From then on each new workout detected while polling is sent automatically. To send one by hand (or to preview it with `dry_run`):
-
-```yaml
-action: speediance.export_to_opengym
-data:
-  training_id: 123456   # optional, defaults to the latest workout
-  dry_run: true         # optional, preview without saving
-response_variable: result
-```
-
-How workouts are converted:
-
-- Exercises are matched by name in openGym's library; those it does not know are created as your own exercises, under the Speediance muscle group (core when Speediance gives none).
-- A set with counted reps becomes reps at the set's average load (its volume divided by its reps, both sides together), so the total volume matches Speediance. Sets without counted reps (warm-ups, stretches, ski intervals) become timed sets.
-- Workouts for which Speediance returns no per-set data (most courses, some free lifts) are not exported.
-- Sending the same workout twice does not duplicate it. Workouts completed while Home Assistant was stopped are not sent automatically; use the action.
 
 ## Event: `speediance_workout_completed`
 

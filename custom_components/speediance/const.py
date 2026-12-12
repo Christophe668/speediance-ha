@@ -32,8 +32,6 @@ CONF_REGION = "region"
 CONF_UNIT = "unit"
 CONF_APP_TYPE = "app_type"
 CONF_SCAN_MINUTES = "scan_minutes"
-CONF_OPENGYM_URL = "opengym_url"
-CONF_OPENGYM_TOKEN = "opengym_token"
 
 UNIT_KG = "kg"
 UNIT_LB = "lb"

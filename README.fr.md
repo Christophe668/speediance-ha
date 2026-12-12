@@ -62,7 +62,7 @@ Les capteurs de santé sont indisponibles quand leurs données n'ont pas pu êtr
 
 ## Services
 
-Ces services renvoient des données (utilisez « variable de réponse » dans les scripts, ou Outils de développement > Actions). `config_entry_id` est facultatif quand un seul compte est configuré.
+Les deux services renvoient des données (utilisez « variable de réponse » dans les scripts, ou Outils de développement > Actions). `config_entry_id` est facultatif quand un seul compte est configuré.
 
 ### `speediance.get_workouts`
 
@@ -86,31 +86,6 @@ response_variable: result
 ```
 
 Renvoie `unit`, `workout` et le `detail` complet d'une séance.
-
-## Export vers openGym
-
-Facultatif. Les séances peuvent être recopiées vers un serveur [openGym](https://github.com/DuarteSantos8/openGym) auto-hébergé, exercice par exercice et série par série.
-
-1. Sur le serveur openGym, activez son point d'accès MCP (`COMPOSE_PROFILES=mcp` et `MCP=on` dans `.env`, puis `docker compose up -d`). Donnez au conteneur `mcp` le même `TZ` que Home Assistant, sinon les heures de début sont décalées et une séance exportée juste après sa fin peut être refusée comme « dans le futur ».
-2. Dans openGym, **Réglages → Intégrations → Jetons d'API** : créez un jeton avec **Séances** sur **Modifier directement**.
-3. Dans les options de l'intégration Speediance, renseignez l'adresse openGym et le jeton.
-
-Chaque nouvelle séance détectée lors de l'actualisation est alors envoyée automatiquement. Pour en envoyer une à la main (ou la prévisualiser avec `dry_run`) :
-
-```yaml
-action: speediance.export_to_opengym
-data:
-  training_id: 123456   # facultatif, par défaut la dernière séance
-  dry_run: true         # facultatif, aperçu sans rien enregistrer
-response_variable: result
-```
-
-Conversion des séances :
-
-- Les exercices sont cherchés par nom dans la bibliothèque d'openGym ; ceux qu'il ne connaît pas sont créés comme exercices personnels, dans le groupe musculaire indiqué par Speediance (abdos quand Speediance n'en donne pas).
-- Une série avec des répétitions comptées devient des répétitions à la charge moyenne de la série (son volume divisé par ses répétitions, les deux côtés ensemble), de sorte que le volume total correspond à celui de Speediance. Les séries sans répétitions comptées (échauffements, étirements, intervalles de ski) deviennent des séries chronométrées.
-- Les séances pour lesquelles Speediance ne renvoie pas de données par série (la plupart des cours, certains exercices libres) ne sont pas exportées.
-- Envoyer deux fois la même séance ne crée pas de doublon. Les séances terminées pendant que Home Assistant était arrêté ne sont pas envoyées automatiquement ; utilisez l'action.
 
 ## Évènement : `speediance_workout_completed`
 

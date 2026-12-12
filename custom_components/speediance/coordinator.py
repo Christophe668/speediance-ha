@@ -25,7 +25,6 @@ from .const import (
     DOMAIN,
 )
 from .models import Workout
-from .opengym import OpenGymError, async_export_workout, is_configured
 from .stats import (
     Rolling,
     days_since_last,
@@ -222,27 +221,7 @@ class WorkoutsCoordinator(SpeedianceCoordinator[WorkoutsData]):
                     "unit": unit,
                 },
             )
-        if is_configured(self.config_entry):
-            # In the background: openGym being slow or down must not fail the poll.
-            self.config_entry.async_create_background_task(
-                self.hass, self._export(fresh), f"{DOMAIN}_opengym_export"
-            )
         await self._remember(fresh[-1])
-
-    async def _export(self, workouts: list[Workout]) -> None:
-        for workout in workouts:
-            try:
-                result = await async_export_workout(
-                    self.hass, self.config_entry, workout
-                )
-            except (OpenGymError, SpeedianceError) as err:
-                _LOGGER.warning(
-                    "Workout %s was not exported to openGym: %s",
-                    workout.training_id,
-                    err,
-                )
-            else:
-                _LOGGER.debug("openGym export: %s", result)
 
     async def _remember(self, workout: Workout) -> None:
         await self._save(workout.training_id, workout.start)
