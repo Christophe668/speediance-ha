@@ -8,8 +8,10 @@ from zoneinfo import ZoneInfo
 from custom_components.speediance.models import Workout
 from custom_components.speediance.stats import (
     Rolling,
+    daily,
     days_since_last,
     new_workouts,
+    previous_7d,
     rolling_7d,
     workouts_this_week,
 )
@@ -121,3 +123,49 @@ def test_new_workouts_legacy_marker_zero_uses_start_fallback():
     base = local(2026, 12, 8, 8, 0)
     workouts = [wk(9, base)]
     assert [w.training_id for w in new_workouts(workouts, 0, base - timedelta(days=30))] == [9]
+
+
+def test_daily_buckets_by_local_day_today_last():
+    now = local(2026, 12, 21, 18, 0)
+    workouts = [
+        wk(5, local(2026, 12, 21, 10, 40), duration_s=1200, volume=630.0),
+        wk(4, local(2026, 12, 21, 0, 10), duration_s=600, volume=100.0),
+        wk(3, local(2026, 12, 20, 23, 50), duration_s=600, volume=50.0),
+        wk(2, local(2026, 12, 15, 9, 0), duration_s=1800, volume=2000.0),
+        wk(1, local(2026, 12, 14, 9, 0), duration_s=1800, volume=9999.0),
+        wk(0, None),
+    ]
+    days = daily(workouts, now)
+    assert [d.date for d in days] == [f"2026-12-{n}" for n in range(15, 22)]
+    assert days[-1].volume == 730.0
+    assert days[-1].minutes == 30
+    assert days[-1].workouts == 2
+    assert days[-2].volume == 50.0
+    assert days[0].volume == 2000.0
+    assert sum(d.workouts for d in days) == 4
+
+
+def test_daily_new_session_is_not_cancelled_by_one_leaving_the_window():
+    # Regression: the rolling 7-day total went down after a new session,
+    # hiding it in any day-over-day diff.
+    now = local(2026, 12, 21, 18, 0)
+    workouts = [
+        wk(2, local(2026, 12, 21, 10, 40), volume=630.0),
+        wk(1, local(2026, 12, 14, 11, 0), volume=1300.0),
+    ]
+    days = daily(workouts, now)
+    assert days[-1].volume == 630.0
+    assert rolling_7d(workouts, now).volume == 630.0
+
+
+def test_previous_7d_covers_the_week_before():
+    now = local(2026, 12, 21, 18, 0)
+    workouts = [
+        wk(3, local(2026, 12, 15, 9, 0), volume=1.0),
+        wk(2, local(2026, 12, 14, 23, 0), duration_s=1200, volume=10.0),
+        wk(1, local(2026, 12, 8, 9, 0), volume=100.0),
+        wk(0, local(2026, 12, 7, 9, 0), volume=1000.0),
+    ]
+    prev = previous_7d(workouts, now)
+    assert prev.volume == 110.0
+    assert prev.minutes == 30

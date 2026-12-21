@@ -54,6 +54,53 @@ def rolling_7d(workouts: list[Workout], now: datetime) -> Rolling:
     )
 
 
+@dataclass(frozen=True)
+class Day:
+    """Totals for one local calendar day."""
+
+    date: str  # ISO date, local
+    volume: float
+    minutes: float
+    calories: int
+    workouts: int
+
+
+def daily(workouts: list[Workout], now: datetime, days: int = 7) -> list[Day]:
+    """Per local calendar day totals for the last ``days`` days, oldest first.
+
+    The last entry is today. Unlike a rolling total, each workout is counted
+    on the day it started, so a new session never cancels out one that leaves
+    the window.
+    """
+    first = now.date() - timedelta(days=days - 1)
+    buckets: dict = {first + timedelta(days=i): [] for i in range(days)}
+    for start, w in _starts(workouts, now):
+        if start <= now and start.date() in buckets:
+            buckets[start.date()].append(w)
+    return [
+        Day(
+            date=d.isoformat(),
+            volume=sum(w.volume for w in ws),
+            minutes=sum(w.duration_s for w in ws) / 60,
+            calories=sum(w.calories for w in ws),
+            workouts=len(ws),
+        )
+        for d, ws in buckets.items()
+    ]
+
+
+def previous_7d(workouts: list[Workout], now: datetime) -> Rolling:
+    """Totals over the 7 local days before the ones ``daily`` covers."""
+    end = now.date() - timedelta(days=6)
+    start = end - timedelta(days=7)
+    recent = [w for s, w in _starts(workouts, now) if start <= s.date() < end]
+    return Rolling(
+        volume=sum(w.volume for w in recent),
+        minutes=sum(w.duration_s for w in recent) / 60,
+        calories=sum(w.calories for w in recent),
+    )
+
+
 def new_workouts(
     workouts: list[Workout],
     last_seen_id: int | None,

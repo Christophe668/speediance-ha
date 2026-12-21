@@ -63,6 +63,29 @@ def _last_workout_attrs(data: WorkoutsData, unit: str) -> dict[str, Any]:
     }
 
 
+def _daily_attrs(field: str) -> Callable[[WorkoutsData, str], dict[str, Any]]:
+    """Per-day values (oldest first, today last) and the previous 7 days."""
+
+    def attrs(data: WorkoutsData, _unit: str) -> dict[str, Any]:
+        return {
+            "days": [
+                {
+                    "date": d.date,
+                    "value": _tidy(round(getattr(d, field), 2)),
+                    "workouts": d.workouts,
+                }
+                for d in data.days
+            ],
+            "previous_7_days": _tidy(round(getattr(data.previous, field), 2)),
+        }
+
+    return attrs
+
+
+def _today(field: str) -> Callable[[WorkoutsData, str], Any]:
+    return lambda d, _u: _tidy(round(getattr(d.days[-1], field), 2)) if d.days else 0
+
+
 def _condition_attrs(data: HealthData, _unit: str) -> dict[str, Any]:
     resp = (data.condition or {}).get("physicalConditionResp") or {}
     return {
@@ -154,6 +177,7 @@ SENSORS: tuple[SpeedianceSensorDescription, ...] = (
         translation_key="volume_7d",
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda d, _u: _tidy(d.rolling.volume),
+        attrs_fn=_daily_attrs("volume"),
     ),
     SpeedianceSensorDescription(
         key="training_time_7d",
@@ -163,6 +187,22 @@ SENSORS: tuple[SpeedianceSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=0,
         value_fn=lambda d, _u: d.rolling.minutes,
+        attrs_fn=_daily_attrs("minutes"),
+    ),
+    SpeedianceSensorDescription(
+        key="volume_today",
+        translation_key="volume_today",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=_today("volume"),
+    ),
+    SpeedianceSensorDescription(
+        key="training_time_today",
+        translation_key="training_time_today",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.MINUTES,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        value_fn=_today("minutes"),
     ),
     SpeedianceSensorDescription(
         key="calories_7d",
@@ -277,7 +317,7 @@ class SpeedianceSensor(SpeedianceEntity, SensorEntity):
         self.entity_description = description
         self._unit = unit
         self._attr_unique_id = f"{user_id}_{description.key}"
-        if description.key == "volume_7d":
+        if description.key in ("volume_7d", "volume_today"):
             self._attr_native_unit_of_measurement = (
                 UnitOfMass.POUNDS if unit == UNIT_LB else UnitOfMass.KILOGRAMS
             )

@@ -95,6 +95,12 @@
       "calories_7d": {
         "name": "Calories 7 jours"
       },
+      "volume_today": {
+        "name": "Volume aujourd'hui"
+      },
+      "training_time_today": {
+        "name": "Durée d'entraînement aujourd'hui"
+      },
       "training_load_today": {
         "name": "Charge d'entraînement du jour"
       },

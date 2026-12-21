@@ -26,9 +26,12 @@ from .const import (
 )
 from .models import Workout
 from .stats import (
+    Day,
     Rolling,
+    daily,
     days_since_last,
     new_workouts,
+    previous_7d,
     rolling_7d,
     workouts_this_week,
 )
@@ -58,6 +61,8 @@ class WorkoutsData:
     days_since: int | None
     week_count: int
     rolling: Rolling
+    days: list[Day]
+    previous: Rolling
 
 
 @dataclass(frozen=True)
@@ -181,6 +186,8 @@ class WorkoutsCoordinator(SpeedianceCoordinator[WorkoutsData]):
             days_since=days_since_last(workouts, now),
             week_count=workouts_this_week(workouts, now),
             rolling=rolling_7d(workouts, now),
+            days=daily(workouts, now),
+            previous=previous_7d(workouts, now),
         )
 
     async def _report_new(self, workouts: list[Workout], window_start: date) -> None:
